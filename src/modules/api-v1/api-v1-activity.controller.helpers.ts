@@ -32,6 +32,7 @@ export const toApiActivityResponse = (
     platform: entry.platform,
     players: entry.playerCount,
     won: entry.won,
+    excludeFromStats: entry.excludeFromStats,
     season: entry.mediaItem.seasonNumber,
     episode: entry.mediaItem.episodeNumber,
   };
@@ -45,6 +46,7 @@ export const toCreatedApiActivityResponse = (
     title: entry.mediaItem.parent?.title ?? entry.mediaItem.title,
     loggedAt: entry.loggedAt,
     duration: entry.duration,
+    excludeFromStats: entry.excludeFromStats,
     status: "created",
   };
 

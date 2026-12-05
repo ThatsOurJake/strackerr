@@ -465,7 +465,7 @@ export class ApiV1ActivityController {
 
   private async createActivityEntry(
     mediaItemId: string,
-    dto: Pick<CreateMovieActivityDto, "loggedAt" | "duration">,
+    dto: Pick<CreateMovieActivityDto, "loggedAt" | "duration" | "excludeFromStats">,
     userId: string,
     extras?: Pick<CreateActivityData, "platform" | "playerCount" | "won">,
   ): Promise<CreatedActivityResponseDto> {
@@ -474,6 +474,7 @@ export class ApiV1ActivityController {
         mediaItemId,
         loggedAt: dto.loggedAt ? new Date(dto.loggedAt) : new Date(),
         duration: dto.duration,
+        excludeFromStats: dto.excludeFromStats,
         platform: extras?.platform,
         playerCount: extras?.playerCount,
         won: extras?.won,

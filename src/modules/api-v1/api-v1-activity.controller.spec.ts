@@ -79,6 +79,41 @@ describe("ApiV1ActivityController", () => {
     expect(result.data).not.toHaveProperty("episode");
   });
 
+  it("persists and returns the excludeFromStats flag", async () => {
+    mediaService.findById.mockResolvedValue({
+      id: "media-1",
+      title: "Satisfactory",
+      type: MediaType.GAME,
+    });
+    mediaService.hasUserAccess.mockResolvedValue(true);
+    activityService.create.mockResolvedValue(
+      createActivityEntry("log-1", MediaType.GAME, {
+        mediaItemId: "media-1",
+        title: "Satisfactory",
+        loggedAt: new Date("1970-01-01T00:00:00.000Z"),
+        duration: 1440,
+        excludeFromStats: true,
+      }),
+    );
+
+    const result = await controller.createGame(
+      {
+        mediaItemId: "media-1",
+        loggedAt: "1970-01-01T00:00:00.000Z",
+        duration: 1440,
+        excludeFromStats: true,
+      },
+      request,
+    );
+
+    expect(activityService.create).toHaveBeenCalledWith(
+      expect.objectContaining({ excludeFromStats: true }),
+      "user-1",
+      LogSource.API,
+    );
+    expect(result.data.excludeFromStats).toBe(true);
+  });
+
   it("rejects route and media item type mismatches", async () => {
     mediaService.findById.mockResolvedValue({
       id: "media-9",

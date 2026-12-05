@@ -152,6 +152,10 @@ export class MediaService {
     return this.identity.listExternalAliases(mediaItemId);
   }
 
+  listExternalIdsForUser(mediaItemId: string, userId: string) {
+    return this.identity.listExternalIdsForUser(mediaItemId, userId);
+  }
+
   addExternalAlias(
     mediaItemId: string,
     userId: string,

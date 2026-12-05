@@ -63,6 +63,16 @@ export class BaseCreateActivityDto {
   @Min(1)
   @Max(1440)
   duration?: number;
+
+  @ApiPropertyOptional({
+    example: false,
+    default: false,
+    description:
+      "When true the entry is kept in activity history but excluded from stats, recaps, and nostalgia insights (e.g. backfilled lifetime totals)",
+  })
+  @IsOptional()
+  @IsBoolean()
+  excludeFromStats?: boolean;
 }
 
 export class CreateMovieActivityDto extends BaseCreateActivityDto { }
@@ -75,7 +85,7 @@ export class CreateTvEpisodeActivityDto extends BaseCreateActivityDto {
 
   @ApiProperty({ example: 3, description: "Episode number", minimum: 1 })
   @IsInt()
-  @Min(1)
+  @Min(0)
   episode!: number;
 }
 

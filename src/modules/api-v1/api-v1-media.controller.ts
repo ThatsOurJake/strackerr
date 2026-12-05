@@ -282,8 +282,19 @@ export class ApiV1MediaController {
       throw new NotFoundException("Media item not found");
     }
 
+    const [mapped, externalIds] = await Promise.all([
+      this.mapMediaItem(userId, mediaItem),
+      this.mediaService.listExternalIdsForUser(mediaItemId, userId),
+    ]);
+
     return {
-      data: await this.mapMediaItem(userId, mediaItem),
+      data: {
+        ...mapped,
+        externalIds: externalIds.map(({ provider, externalId }) => ({
+          provider,
+          id: externalId,
+        })),
+      },
     };
   }
 

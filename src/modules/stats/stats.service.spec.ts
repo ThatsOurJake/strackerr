@@ -49,6 +49,7 @@ describe("StatsService", () => {
     expect(findByUser).toHaveBeenCalledWith("user-2", {
       dateFrom: range.from,
       dateTo: range.to,
+      excludeStatsExcluded: true,
     });
   });
 

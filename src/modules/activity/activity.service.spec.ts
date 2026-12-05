@@ -34,6 +34,16 @@ describe("ActivityService", () => {
     });
   });
 
+  it("omits stats-excluded entries only when requested", async () => {
+    findMany.mockResolvedValue([]);
+
+    await service.findByUser("user-2", { excludeStatsExcluded: true });
+    await service.findByUser("user-2");
+
+    expect(findMany.mock.calls[0][0].where.excludeFromStats).toBe(false);
+    expect(findMany.mock.calls[1][0].where.excludeFromStats).toBeUndefined();
+  });
+
   it("groups entries by local calendar day and collapses music", () => {
     const entries = [
       createActivityEntry("movie", MediaType.MOVIE, { loggedAt: new Date(2026, 7, 24, 23, 45), duration: 120 }),

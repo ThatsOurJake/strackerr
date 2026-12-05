@@ -79,6 +79,14 @@ export class MediaItemDto {
     description: "Tags assigned to this media item for the authenticated user",
   })
   tags?: string[];
+
+  @ApiPropertyOptional({
+    type: [ExternalAliasDto],
+    example: [{ provider: "tmdb", id: "tv:95396" }],
+    description:
+      "Canonical metadata provider identities for the authenticated user (only returned by GET /api/v1/media/{mediaItemId})",
+  })
+  externalIds?: ExternalAliasDto[];
 }
 
 export class ResolvedMediaResponseDto {

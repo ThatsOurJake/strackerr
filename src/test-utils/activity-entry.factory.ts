@@ -9,6 +9,7 @@ export interface ActivityEntryOverrides {
   platform?: string | null;
   playerCount?: number | null;
   won?: boolean | null;
+  excludeFromStats?: boolean;
   title?: string;
   imageUrl?: string | null;
   parentImageUrl?: string | null;
@@ -54,6 +55,7 @@ export const createActivityEntry = (
     platform: overrides.platform ?? null,
     playerCount: overrides.playerCount ?? null,
     won: overrides.won ?? null,
+    excludeFromStats: overrides.excludeFromStats ?? false,
     source: "MANUAL",
     createdAt: loggedAt,
     mediaItem: {

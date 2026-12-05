@@ -60,6 +60,29 @@ describe("API v1 read controllers", () => {
     expect(response.data).toEqual(expect.objectContaining({ id: "media-7", title: "Portal 2", tags: ["Puzzle"] }));
   });
 
+  it("returns the user's canonical provider ids when getting media by id", async () => {
+    const listExternalIdsForUser = jest.fn().mockResolvedValue([
+      { provider: "tmdb", externalId: "tv:95396" },
+    ]);
+    const controller = new ApiV1MediaController({
+      findById: jest.fn().mockResolvedValue({
+        id: "media-3",
+        title: "Severance",
+        type: MediaType.TV_SHOW,
+        year: 2022,
+        imageUrl: null,
+      }),
+      hasUserAccess: jest.fn().mockResolvedValue(true),
+      listTagsForItem: jest.fn().mockResolvedValue([]),
+      listExternalIdsForUser,
+    } as unknown as MediaService, {} as IdentificationService);
+
+    const response = await controller.getById("media-3", request);
+
+    expect(listExternalIdsForUser).toHaveBeenCalledWith("media-3", "user-1");
+    expect(response.data.externalIds).toEqual([{ provider: "tmdb", id: "tv:95396" }]);
+  });
+
   it("rejects mixed resolve lookup modes", async () => {
     const controller = new ApiV1MediaController(
       {} as MediaService,

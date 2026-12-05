@@ -146,6 +146,7 @@ describe("API v1 OpenAPI responses", () => {
       "description",
       "duration",
       "episode",
+      "excludeFromStats",
       "id",
       "loggedAt",
       "season",

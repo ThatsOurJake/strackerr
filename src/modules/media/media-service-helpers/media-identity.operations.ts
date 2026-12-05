@@ -203,6 +203,17 @@ export class MediaIdentityOperations {
     });
   }
 
+  async listExternalIdsForUser(
+    mediaItemId: string,
+    userId: string,
+  ): Promise<{ provider: string; externalId: string }[]> {
+    return this.prisma.mediaExternalId.findMany({
+      where: { mediaItemId, userId },
+      select: { provider: true, externalId: true },
+      orderBy: [{ provider: "asc" }, { externalId: "asc" }],
+    });
+  }
+
   async listExternalAliases(mediaItemId: string): Promise<MediaExternalAlias[]> {
     return this.prisma.mediaExternalAlias.findMany({
       where: { mediaItemId },

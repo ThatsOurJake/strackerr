@@ -76,6 +76,9 @@ export class ActivityEntryResponseDto {
   @ApiPropertyOptional({ example: true, description: "Board game win state", nullable: true })
   won?: boolean | null;
 
+  @ApiProperty({ example: false, description: "Whether the entry is excluded from stats" })
+  excludeFromStats!: boolean;
+
   @ApiPropertyOptional({ example: 1, description: "TV season number", nullable: true })
   season?: number | null;
 
@@ -95,6 +98,9 @@ export class CreatedActivityResponseBaseDto {
 
   @ApiPropertyOptional({ example: 116, description: "Duration in minutes", nullable: true })
   duration!: number | null;
+
+  @ApiProperty({ example: false, description: "Whether the entry is excluded from stats" })
+  excludeFromStats!: boolean;
 
   @ApiProperty({ example: "created", description: "Creation result" })
   status!: "created";

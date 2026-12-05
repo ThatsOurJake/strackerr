@@ -190,19 +190,20 @@ model MediaExternalAlias {
 }
 
 model LogEntry {
-  id          String    @id @default(cuid())
-  userId      String
-  mediaItemId String
-  loggedAt    DateTime
-  duration    Int?
-  description String?
-  platform    String?
-  playerCount Int?
-  won         Boolean?
-  source      LogSource @default(MANUAL)
-  createdAt   DateTime  @default(now())
-  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  mediaItem   MediaItem @relation(fields: [mediaItemId], references: [id], onDelete: Cascade)
+  id               String    @id @default(cuid())
+  userId           String
+  mediaItemId      String
+  loggedAt         DateTime
+  duration         Int?
+  description      String?
+  platform         String?
+  playerCount      Int?
+  won              Boolean?
+  excludeFromStats Boolean   @default(false)
+  source           LogSource @default(MANUAL)
+  createdAt        DateTime  @default(now())
+  user             User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  mediaItem        MediaItem @relation(fields: [mediaItemId], references: [id], onDelete: Cascade)
 
   @@index([userId, loggedAt])
   @@index([userId, mediaItemId, loggedAt])

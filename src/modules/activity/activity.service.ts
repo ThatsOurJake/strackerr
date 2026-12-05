@@ -8,6 +8,7 @@ export interface FindActivityFilters {
   dateTo?: Date;
   dateBefore?: Date;
   type?: MediaType;
+  excludeStatsExcluded?: boolean;
 }
 
 export interface CreateActivityData {
@@ -18,6 +19,7 @@ export interface CreateActivityData {
   platform?: string;
   playerCount?: number;
   won?: boolean;
+  excludeFromStats?: boolean;
 }
 
 export interface PaginatedActivities {
@@ -89,6 +91,7 @@ export class ActivityService {
           lt: filters.dateBefore,
         },
         mediaItem: filters.type ? { type: filters.type } : undefined,
+        excludeFromStats: filters.excludeStatsExcluded ? false : undefined,
       },
       include: { mediaItem: { include: { parent: true } } },
       orderBy: { loggedAt: "desc" },

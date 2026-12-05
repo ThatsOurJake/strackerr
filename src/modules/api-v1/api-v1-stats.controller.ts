@@ -60,7 +60,11 @@ export class ApiV1StatsController {
     const [totalTimeByType, topItems, entries] = await Promise.all([
       this.statsService.totalTimeByType(userId, range),
       this.statsService.topItems(userId, range),
-      this.activityService.findByUser(userId, { dateFrom: range?.from, dateTo: range?.to }),
+      this.activityService.findByUser(userId, {
+        dateFrom: range?.from,
+        dateTo: range?.to,
+        excludeStatsExcluded: true,
+      }),
     ]);
 
     return {

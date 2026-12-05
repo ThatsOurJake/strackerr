@@ -324,6 +324,7 @@ export class StatsService {
     return this.activityService.findByUser(userId, {
       dateFrom: range?.from,
       dateTo: range?.to,
+      excludeStatsExcluded: true,
     });
   }
 

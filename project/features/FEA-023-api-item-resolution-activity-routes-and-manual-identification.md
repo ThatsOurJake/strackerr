@@ -38,6 +38,7 @@ External clients follow an explicit item-first API workflow: resolve an item, cr
 | [TICKET-066](../backlog/done/TICKET-066.md) | Replace `/log` with item-id-based `/activity` endpoints and item-scoped activity reads |
 | [TICKET-067](../backlog/done/TICKET-067.md) | Rework identification sourcing to rely on stored external aliases and the user's configured metadata provider |
 | [TICKET-068](../backlog/done/TICKET-068.md) | Add the item-scoped manual identification API endpoint and update Swagger coverage for the new workflow |
+| [TICKET-086](../backlog/done/TICKET-086.md) | Return the user's canonical provider ids (`externalIds`) from `GET /api/v1/media/{mediaItemId}` |
 
 ## Done Signal
 - API clients can resolve a media item by exactly one lookup mode, create a minimal item when it does not exist, and receive the existing `id` field suitable for follow-up calls.

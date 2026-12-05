@@ -58,6 +58,7 @@ const createEntry = (
   platform: null,
   playerCount: null,
   won: null,
+  excludeFromStats: false,
   source: LogSource.MANUAL,
   createdAt: new Date(loggedAt),
   mediaItem: {
