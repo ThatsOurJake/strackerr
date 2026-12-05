@@ -18,6 +18,8 @@ import { PrismaService } from "../../infrastructure/database/prisma.service";
 import { Events } from "../../infrastructure/events/event-names";
 import { stripHtmlTags } from "../../infrastructure/security/sanitize-string";
 import { normalizeExternalAlias } from "../media/external-alias.validator";
+import { resolveItemGenres } from "../stats/genre-vocabulary";
+import { seriesKeyForType } from "../stats/wrapped.calculations";
 
 export const COLLECTION_PAGE_SIZE = 48;
 export const COLLECTION_MEDIA_TYPES = [
@@ -63,6 +65,8 @@ export interface ItemBulkEditInput {
   aliases: ExternalAliasDraft[];
   addTags: string[];
   removeTagIds: string[];
+  // undefined leaves the main genre unchanged; null clears it.
+  mainGenre?: string | null;
 }
 
 export interface ItemBulkEditResult {
@@ -659,6 +663,23 @@ export class CollectionService {
 
     const normalizedNewTags = this.normalizeTagInputs(input.addTags);
 
+    const mainGenre = input.mainGenre?.trim() || null;
+    if (mainGenre) {
+      const itemGenres = resolveItemGenres(
+        item.mediaTags.map((mediaTag) => ({
+          label: mediaTag.tag.displayName,
+          isGenre: mediaTag.isGenre,
+          genreRank: mediaTag.genreRank,
+          source: mediaTag.source,
+        })),
+        seriesKeyForType(item.type),
+        null,
+      );
+      if (!itemGenres.all.some((genre) => genre.name === mainGenre)) {
+        throw new BadRequestException("Main genre must be one of this item's genres");
+      }
+    }
+
     const finalAliases = input.aliases
       .filter((alias) => !alias.remove)
       .map((alias) => ({
@@ -748,6 +769,7 @@ export class CollectionService {
           title,
           sortTitle: CollectionService.computeSortTitle(title),
           description: input.description?.trim() ? stripHtmlTags(input.description) : null,
+          ...(input.mainGenre === undefined ? {} : { mainGenre }),
         },
       });
 

@@ -12,6 +12,7 @@ import { configureImageFallbacks } from "./modules/images.js";
 import { initializeItemEditForm } from "./modules/item-edit.js";
 import { initializeActiveNavLinks } from "./modules/nav.js";
 import { initializeThemeToggle } from "./modules/theme.js";
+import { initializeWrapped } from "./modules/wrapped.js";
 
 const initializeDom = () => {
   renderIcons();
@@ -25,6 +26,7 @@ const initializeDom = () => {
   initializePasswordMatchValidation();
   initializeIdentifyPanelClose();
   initializeItemEditForm();
+  initializeWrapped();
 };
 
 document.addEventListener("DOMContentLoaded", initializeDom);

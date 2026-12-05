@@ -134,6 +134,10 @@ export class BggProvider implements IMetadataProvider {
       .filter((link) => link.type === "boardgamecategory" || link.type === "boardgamemechanic")
       .map((link) => String(link.value ?? "").trim())
       .filter((value) => value.length > 0);
+    const genres = links
+      .filter((link) => link.type === "boardgamecategory")
+      .map((link) => String(link.value ?? "").trim())
+      .filter((value) => value.length > 0);
 
     return {
       externalId: `bgg:${item.id}`,
@@ -142,6 +146,7 @@ export class BggProvider implements IMetadataProvider {
       imageUrl: item.image || item.thumbnail || fallbackImageUrl,
       description: item.description ? decode(item.description) : undefined,
       ...(tags.length > 0 ? { tags } : {}),
+      ...(genres.length > 0 ? { genres } : {}),
       duration: this.numberValue(item.playingtime),
       type: MediaType.BOARD_GAME,
     };

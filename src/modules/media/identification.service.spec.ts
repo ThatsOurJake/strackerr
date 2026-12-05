@@ -224,4 +224,46 @@ describe("IdentificationService", () => {
       undefined,
     );
   });
+  it("refetches only provider tags when tags is the only selected field", async () => {
+    const update = jest.fn().mockResolvedValue({ id: "track-1", type: MediaType.MUSIC_TRACK });
+    const replaceProviderTagsForItem = jest.fn();
+    const createService = () =>
+      new IdentificationService(
+        {
+          hasUserAccess: jest.fn().mockResolvedValue(true),
+          findByIdWithExternalIds: jest.fn().mockResolvedValue({
+            id: "track-1",
+            type: MediaType.MUSIC_TRACK,
+            title: "Teardrop",
+            isSkeleton: false,
+            externalIds: [{ provider: "musicbrainz", externalId: "musicbrainz:abc" }],
+          }),
+          update,
+          replaceProviderTagsForItem,
+        } as unknown as MediaService,
+        {
+          getProviderForUser: jest.fn().mockResolvedValue({
+            provider: {
+              name: "musicbrainz",
+              getById: jest.fn().mockResolvedValue({
+                externalId: "musicbrainz:abc",
+                title: "Renamed",
+                type: MediaType.MUSIC_TRACK,
+                tags: ["Trip-Hop"],
+                genres: ["Trip-Hop"],
+              }),
+            },
+          }),
+        } as unknown as MetadataService,
+        {} as EpisodeSyncService,
+      );
+
+    await createService().refetch("track-1", "user-1", ["tags"]);
+    expect(update).toHaveBeenCalledWith("track-1", { isSkeleton: false });
+    expect(replaceProviderTagsForItem).toHaveBeenCalledWith("track-1", "user-1", "musicbrainz", ["Trip-Hop"], ["Trip-Hop"]);
+
+    replaceProviderTagsForItem.mockClear();
+    await createService().refetch("track-1", "user-1", ["title"]);
+    expect(replaceProviderTagsForItem).not.toHaveBeenCalled();
+  });
 });

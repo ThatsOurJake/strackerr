@@ -25,6 +25,7 @@ export const IDENTIFICATION_FIELDS = [
   "year",
   "duration",
   "artwork",
+  "tags",
 ] as const;
 
 export type IdentificationField = (typeof IDENTIFICATION_FIELDS)[number];
@@ -274,12 +275,15 @@ export class IdentificationService {
       ...updatePayload,
     });
 
-    await this.mediaService.replaceProviderTagsForItem(
-      mediaItem.id,
-      userId,
-      providerName,
-      metadata.tags ?? [],
-    );
+    if (selectedFieldSet.has("tags")) {
+      await this.mediaService.replaceProviderTagsForItem(
+        mediaItem.id,
+        userId,
+        providerName,
+        metadata.tags ?? [],
+        metadata.genres ?? [],
+      );
+    }
 
     if (shouldPersistIdentity) {
       await this.mediaService.addExternalId(

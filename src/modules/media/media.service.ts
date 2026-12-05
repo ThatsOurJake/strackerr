@@ -199,12 +199,14 @@ export class MediaService {
     userId: string,
     providerNamespace: string,
     tags: string[],
+    genres: string[] = [],
   ) {
     return this.tags.replaceProviderTagsForItem(
       mediaItemId,
       userId,
       providerNamespace,
       tags,
+      genres,
     );
   }
 

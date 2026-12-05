@@ -17,6 +17,8 @@ export interface SearchResult {
   imageUrl?: string;
   description?: string;
   tags?: string[];
+  // The provider's official genre vocabulary only (a subset of tags, without keywords or mechanics).
+  genres?: string[];
   type: MediaType;
 }
 

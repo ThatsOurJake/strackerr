@@ -43,6 +43,7 @@ interface ItemEditBody {
   description?: string;
   addTags?: string;
   removeTagIds?: string | string[];
+  mainGenre?: string;
   removeLogEntryIds?: string | string[];
   aliasRowKey?: string | string[];
   aliasId?: string | string[];
@@ -255,6 +256,7 @@ export class ItemController {
             removeTagIds: parsed.removeTagIds,
             addTags: parsed.addTags.join(", "),
             aliases: this.toAliasRows(body),
+            mainGenre: parsed.mainGenre,
           }),
           title: `Edit ${item.title}`,
           error: this.messageFromException(error),
@@ -293,6 +295,7 @@ export class ItemController {
       removeTagIds: this.toStringArray(body.removeTagIds),
       removeLogEntryIds: this.toStringArray(body.removeLogEntryIds),
       aliases,
+      mainGenre: body.mainGenre?.trim() || null,
     };
   }
 

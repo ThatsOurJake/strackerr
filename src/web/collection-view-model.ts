@@ -5,6 +5,14 @@ import {
   CollectionPage,
   MediaDetail,
 } from "../modules/collection/collection.service";
+import { countTvRewatches } from "../modules/media/tv-rewatch.calculations";
+import {
+  genresForProviderTag,
+  pickDisplayGenres,
+  type ResolvedItemGenres,
+  resolveItemGenres,
+} from "../modules/stats/genre-vocabulary";
+import { seriesKeyForType } from "../modules/stats/wrapped.calculations";
 import { formatDuration, mediaTypeDetails } from "./activity-view-model";
 
 const TYPE_FILTERS: Array<{ type?: CollectionMediaType; label: string; slug?: string }> = [
@@ -98,6 +106,17 @@ const formatDate = (date: Date): string => date.toLocaleDateString("en-GB", {
   year: "numeric",
 });
 
+const genreLinks = (item: MediaDetail) =>
+  (item.mediaTags ?? []).map((mediaTag) => ({
+    label: mediaTag.tag.displayName,
+    isGenre: mediaTag.isGenre,
+    genreRank: mediaTag.genreRank,
+    source: mediaTag.source,
+  }));
+
+const itemGenres = (item: MediaDetail, userMainGenre: string | null = item.mainGenre): ResolvedItemGenres =>
+  resolveItemGenres(genreLinks(item), seriesKeyForType(item.type), userMainGenre);
+
 export const toMediaDetailViewModel = (item: MediaDetail) => {
   const details = mediaTypeDetails(item.type);
   const directDuration = item.logEntries.reduce((total, entry) => total + (entry.duration ?? 0), 0);
@@ -129,6 +148,7 @@ export const toMediaDetailViewModel = (item: MediaDetail) => {
     title: item.title,
     itemUrl: `/items/${item.id}`,
     editUrl: `/items/${item.id}/edit`,
+    genres: pickDisplayGenres(itemGenres(item), item.id),
     identifyUrl: item.isSkeleton ? `/collection/${details.path}/${item.id}/identify` : null,
     refetchUrl: !item.isSkeleton && Array.isArray(item.externalIds) && item.externalIds.length > 0
       ? `/collection/${details.path}/${item.id}/identify/refetch`
@@ -142,6 +162,7 @@ export const toMediaDetailViewModel = (item: MediaDetail) => {
     sessions,
     hasSessions: sessions.length > 0,
     episodesWatched: item.episodes.filter((episode) => episode.logEntries.length > 0).length,
+    rewatchCount: countTvRewatches(item.episodes),
     episodeDuration: formatDuration(episodeDuration + directDuration),
     seasons: [...seasons.entries()].map(([seasonNumber, episodes]) => ({
       seasonNumber,
@@ -150,19 +171,59 @@ export const toMediaDetailViewModel = (item: MediaDetail) => {
           (total, entry) => total + (entry.duration ?? 0),
           0,
         );
-        const latestDescription = episode.logEntries.find(
-          (entry) => Boolean(entry.description?.trim()),
-        )?.description ?? null;
+        const watches = [...episode.logEntries]
+          .sort((left, right) => right.loggedAt.getTime() - left.loggedAt.getTime())
+          .map((entry) => ({
+            id: entry.id,
+            date: formatDate(entry.loggedAt),
+            dateTime: entry.loggedAt.toISOString(),
+            durationLabel: entry.duration === null ? null : formatDuration(entry.duration),
+          }));
         return {
           ...episode,
           watchCount: episode.logEntries.length,
+          watchCountLabel: `${watches.length} ${watches.length === 1 ? "watch" : "watches"}`,
           watched: episode.logEntries.length > 0,
-          latestDescription,
+          latestWatch: watches[0] ?? null,
+          recentWatches: watches.slice(0, 3),
+          olderWatches: watches.slice(3),
           totalDuration: formatDuration(totalMinutes),
         };
       }),
     })),
   };
+};
+
+type TagRow = {
+  id: string;
+  label: string;
+  sourceLabel: string;
+  mapsTo: string | null;
+  selected: boolean;
+};
+
+// Provider genres, provider keywords, and manual tags are listed separately; provider rows show which canonical
+// genres they feed (keywords only when promoted, e.g. "lgbt" feeds LGBTQ+), so it is clear what Wrapped counts.
+const buildTagGroups = (item: MediaDetail, selectedTagRemovals: ReadonlySet<string>) => {
+  const series = seriesKeyForType(item.type);
+  const groups: Record<"genres" | "keywords" | "manual", TagRow[]> = { genres: [], keywords: [], manual: [] };
+  for (const mediaTag of item.mediaTags ?? []) {
+    const isManual = mediaTag.source === "MANUAL";
+    const mapped = isManual ? [] : genresForProviderTag(mediaTag.tag.displayName, mediaTag.isGenre, series);
+    const row = {
+      id: mediaTag.tagId,
+      label: mediaTag.tag.displayName,
+      sourceLabel: isManual ? "Manual" : `Provider (${mediaTag.providerNamespace})`,
+      mapsTo: mapped.length > 0 ? mapped.join(", ") : null,
+      selected: selectedTagRemovals.has(mediaTag.tagId),
+    };
+    groups[isManual ? "manual" : mediaTag.isGenre ? "genres" : "keywords"].push(row);
+  }
+  return [
+    { key: "genres", title: "Provider genres", rows: groups.genres },
+    { key: "keywords", title: "Provider keywords", rows: groups.keywords },
+    { key: "manual", title: "Manual tags", rows: groups.manual },
+  ].filter((group) => group.rows.length > 0);
 };
 
 export const toItemEditViewModel = (
@@ -174,6 +235,7 @@ export const toItemEditViewModel = (
     removeTagIds?: string[];
     addTags?: string;
     aliases?: Array<{ rowKey: string; id?: string; providerNamespace: string; externalId: string; remove: boolean }>;
+    mainGenre?: string | null;
   },
 ) => {
   const details = mediaTypeDetails(item.type);
@@ -199,6 +261,7 @@ export const toItemEditViewModel = (
 
   const selectedRemovals = new Set(values?.removeLogEntryIds ?? []);
   const selectedTagRemovals = new Set(values?.removeTagIds ?? []);
+  const genres = itemGenres(item, values?.mainGenre === undefined ? item.mainGenre : values.mainGenre);
   const aliases = values?.aliases ?? item.externalAliases.map((alias) => ({
     rowKey: alias.id,
     id: alias.id,
@@ -230,14 +293,10 @@ export const toItemEditViewModel = (
     aliases,
     hasAliases: aliases.length > 0,
     addTagsValue: values?.addTags ?? "",
-    tags: (item.mediaTags ?? []).map((mediaTag) => ({
-      id: mediaTag.tagId,
-      label: mediaTag.tag.displayName,
-      source: mediaTag.source,
-      sourceLabel: mediaTag.source === "MANUAL" ? "Manual" : `Provider (${mediaTag.providerNamespace})`,
-      providerNamespace: mediaTag.providerNamespace || null,
-      selected: selectedTagRemovals.has(mediaTag.tagId),
-    })),
+    tagGroups: buildTagGroups(item, selectedTagRemovals),
+    genres: genres.all,
+    providerMainGenre: genres.providerMain,
+    userPickedMainGenre: genres.mainSource === "user",
     hasTags: (item.mediaTags ?? []).length > 0,
     selectedHistoryCount: [...selectedRemovals].length,
     selectedTagRemovalCount: [...selectedTagRemovals].length,

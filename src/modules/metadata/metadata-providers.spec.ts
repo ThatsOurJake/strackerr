@@ -87,6 +87,7 @@ describe("metadata providers", () => {
         externalId: "movie:157336",
         title: "Interstellar",
         tags: ["Adventure", "Space"],
+        genres: ["Adventure"],
       });
       expect(String(fetchMock.mock.calls[0][0])).toContain("append_to_response=keywords");
     });
@@ -119,9 +120,47 @@ describe("metadata providers", () => {
         { seasonNumber: 1, episodeNumber: 2, title: "Episode 2", duration: 24 },
       ]);
     });
+
+    it("reports official genres separately from community tags", async () => {
+      fetchMock.mockResolvedValue(jsonResponse({
+        data: {
+          Media: {
+            id: 1,
+            title: { english: "Frieren" },
+            genres: ["Adventure", "Fantasy"],
+            tags: [{ name: "Elf" }, { name: "Time Skip" }],
+          },
+        },
+      }));
+
+      await expect(new AniListProvider().getById("anilist:1")).resolves.toMatchObject({
+        tags: ["Adventure", "Fantasy", "Elf", "Time Skip"],
+        genres: ["Adventure", "Fantasy"],
+      });
+    });
   });
 
   describe("IgdbProvider", () => {
+    it("reports genres and themes as genres but keeps keywords as tags only", async () => {
+      fetchMock
+        .mockResolvedValueOnce(jsonResponse({ access_token: "token", expires_in: 3_600 }))
+        .mockResolvedValueOnce(jsonResponse([{
+          id: 1,
+          name: "Hades",
+          genres: [{ name: "Role-playing (RPG)" }],
+          themes: [{ name: "Fantasy" }],
+          keywords: [{ name: "steam achievements" }],
+        }]));
+
+      const result = await new IgdbProvider().getById(
+        "igdb:1",
+        JSON.stringify({ clientId: "client", clientSecret: "secret" }),
+      );
+
+      expect(result.tags).toEqual(["Role-playing (RPG)", "Fantasy", "steam achievements"]);
+      expect(result.genres).toEqual(["Role-playing (RPG)", "Fantasy"]);
+    });
+
     it("fetches one token and reuses it for subsequent requests", async () => {
       fetchMock
         .mockResolvedValueOnce(
@@ -221,6 +260,19 @@ describe("metadata providers", () => {
       });
     });
 
+    it("reports categories as genres and keeps mechanics as tags only", async () => {
+      fetchMock.mockResolvedValue(
+        new Response(
+          '<items><item id="13"><name type="primary" sortindex="1" value="Catan"/><link type="boardgamecategory" id="1" value="Negotiation"/><link type="boardgamemechanic" id="2" value="Dice Rolling"/></item></items>',
+        ),
+      );
+
+      await expect(new BggProvider().getById("bgg:13", "bgg-key")).resolves.toMatchObject({
+        tags: ["Negotiation", "Dice Rolling"],
+        genres: ["Negotiation"],
+      });
+    });
+
     it("retries one queued thing request", async () => {
       jest.useFakeTimers();
       fetchMock
@@ -295,6 +347,32 @@ describe("metadata providers", () => {
       });
       const firstUrl = String(fetchMock.mock.calls[0][0]);
       expect(firstUrl).toContain("query=%22Bohemian+Rhapsody%22");
+    });
+
+    it("includes MusicBrainz recording genres as tags for identification", async () => {
+      fetchMock.mockResolvedValue(
+        jsonResponse({
+          id: "recording-id",
+          title: "Teardrop",
+          "artist-credit": [{ artist: { name: "Massive Attack" } }],
+          genres: [
+            { name: "Trip-Hop" },
+            { name: "Electronic" },
+            { name: "trip-hop" },
+            { name: "" },
+          ],
+        }),
+      );
+
+      const result = await new MusicBrainzProvider().getById(
+        "musicbrainz:recording-id",
+      );
+
+      expect(result.tags).toEqual(["Trip-Hop", "Electronic"]);
+      expect(result.genres).toEqual(["Trip-Hop", "Electronic"]);
+      expect(String(fetchMock.mock.calls[0][0])).toContain(
+        "inc=artist-credits%2Breleases%2Bgenres",
+      );
     });
 
     it("keeps free-text searches escaped for Lucene", async () => {

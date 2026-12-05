@@ -133,6 +133,10 @@ export class IgdbProvider implements IMetadataProvider {
   }
 
   private mapGame(game: IgdbGame): MediaItemDetail {
+    const genres = [
+      ...(game.genres?.map((genre) => genre.name ?? "") ?? []),
+      ...(game.themes?.map((theme) => theme.name ?? "") ?? []),
+    ].filter((genre) => genre.trim().length > 0);
     const tags = [
       ...(game.genres?.map((genre) => genre.name ?? "") ?? []),
       ...(game.themes?.map((theme) => theme.name ?? "") ?? []),
@@ -148,6 +152,7 @@ export class IgdbProvider implements IMetadataProvider {
       imageUrl: this.coverUrl(game.cover?.url),
       description: game.summary || undefined,
       ...(tags.length > 0 ? { tags } : {}),
+      ...(genres.length > 0 ? { genres } : {}),
       type: MediaType.GAME,
     };
   }

@@ -76,6 +76,7 @@ const createEntry = (
     imageSourceUrl: null,
     year: null,
     duration: media.type === MediaType.MOVIE ? 120 : null,
+    mainGenre: null,
     createdAt: new Date(loggedAt),
     updatedAt: new Date(loggedAt),
   },

@@ -22,6 +22,13 @@ export class ProviderSearchResultDto {
 
   @ApiPropertyOptional({ type: [String], example: ["Science Fiction"], description: "Provider tags" })
   tags?: string[];
+
+  @ApiPropertyOptional({
+    type: [String],
+    example: ["Science Fiction"],
+    description: "The provider's official genres (a subset of tags without keywords or mechanics)",
+  })
+  genres?: string[];
 }
 
 export class ProviderEpisodeDto {

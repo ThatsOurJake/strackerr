@@ -13,6 +13,7 @@ interface MusicBrainzRecording {
   length?: number | null;
   "artist-credit"?: Array<{ artist?: { name?: string } }>;
   releases?: Array<{ id?: string; date?: string }>;
+  genres?: Array<{ name?: string }>;
 }
 
 const TEMPORARY_FAILURE_MESSAGE =
@@ -38,7 +39,7 @@ export class MusicBrainzProvider implements IMetadataProvider {
     url.searchParams.set("query", this.buildSearchQuery(normalizedQuery));
     url.searchParams.set("fmt", "json");
     url.searchParams.set("limit", "10");
-    url.searchParams.set("inc", "artist-credits+releases");
+    url.searchParams.set("inc", "artist-credits+releases+genres");
     const response = await this.request<{ recordings: MusicBrainzRecording[] }>(url);
     return response.recordings.map((recording) => this.mapRecording(recording));
   }
@@ -47,7 +48,7 @@ export class MusicBrainzProvider implements IMetadataProvider {
     const id = stripExternalIdPrefix(externalId);
     const url = new URL(`${this.baseUrl}/recording/${id}`);
     url.searchParams.set("fmt", "json");
-    url.searchParams.set("inc", "artist-credits+releases");
+    url.searchParams.set("inc", "artist-credits+releases+genres");
     const recording = await this.request<MusicBrainzRecording>(url);
     return this.mapRecording(recording);
   }
@@ -237,12 +238,22 @@ export class MusicBrainzProvider implements IMetadataProvider {
         ?.map((credit) => credit.artist?.name)
         .filter((name): name is string => Boolean(name)) ?? [];
     const releaseYear = recording.releases?.[0]?.date?.slice(0, 4);
+    const tagByKey = new Map<string, string>();
+    for (const genre of recording.genres ?? []) {
+      const name = genre.name?.trim();
+      if (name && !tagByKey.has(name.toLowerCase())) {
+        tagByKey.set(name.toLowerCase(), name);
+      }
+    }
+    const tags = [...tagByKey.values()];
     return {
       externalId: `musicbrainz:${recording.id}`,
       title: recording.title,
       year: releaseYear ? Number.parseInt(releaseYear, 10) : undefined,
       imageUrl: this.coverArtUrl(recording.releases),
       description: artists.length > 0 ? artists.join(", ") : undefined,
+      tags,
+      genres: tags,
       duration:
         recording.length !== null && recording.length !== undefined
           ? Math.round(recording.length / 60_000)

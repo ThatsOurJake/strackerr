@@ -142,6 +142,7 @@ export class TmdbProvider implements IMetadataProvider {
       }
     }
     const tags = [...tagByKey.values()];
+    const genres = [...new Set(genreTags)];
 
     return {
       externalId: `${prefix}:${item.id}`,
@@ -152,6 +153,7 @@ export class TmdbProvider implements IMetadataProvider {
         : undefined,
       description: item.overview || undefined,
       ...(tags.length > 0 ? { tags } : {}),
+      ...(genres.length > 0 ? { genres } : {}),
       duration: item.runtime ?? item.episode_run_time?.[0] ?? undefined,
       seasonCount: item.number_of_seasons,
       seasonNumbers: item.seasons

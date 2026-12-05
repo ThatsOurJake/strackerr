@@ -8,6 +8,7 @@ import type { AuthenticatedUser } from "../../modules/auth/authenticated-user.in
 import { AdminGuard } from "../../modules/auth/guards/admin.guard";
 import { JwtAuthGuard } from "../../modules/auth/guards/jwt-auth.guard";
 import type { MetadataService } from "../../modules/metadata/metadata.service";
+import type { PendingIdentificationService } from "../../modules/media/pending-identification.service";
 import type { UsersService } from "../../modules/users/users.service";
 import { SettingsWebController } from "./settings.controller";
 
@@ -48,6 +49,12 @@ describe("SettingsWebController", () => {
   let startCleanup: jest.Mock;
   let startOrphanedCleanup: jest.Mock;
   let startOrphanedTagCleanup: jest.Mock;
+  let pendingIdentification: {
+    start: jest.Mock;
+    stop: jest.Mock;
+    getStatus: jest.Mock;
+    countPending: jest.Mock;
+  };
   let controller: SettingsWebController;
   let response: { render: jest.Mock };
 
@@ -91,6 +98,12 @@ describe("SettingsWebController", () => {
     startCleanup = jest.fn().mockReturnValue(true);
     startOrphanedCleanup = jest.fn().mockReturnValue(true);
     startOrphanedTagCleanup = jest.fn().mockReturnValue(true);
+    pendingIdentification = {
+      start: jest.fn().mockReturnValue(true),
+      stop: jest.fn().mockReturnValue(true),
+      getStatus: jest.fn().mockReturnValue({ state: "idle" }),
+      countPending: jest.fn().mockResolvedValue(3),
+    };
     controller = new SettingsWebController(
       usersService as unknown as UsersService,
       { clearForUser } as unknown as AppCacheService,
@@ -107,6 +120,7 @@ describe("SettingsWebController", () => {
         startCleanup: startOrphanedTagCleanup,
         getStatus: jest.fn().mockReturnValue({ state: "idle" }),
       } as unknown as OrphanedTagCleanupService,
+      pendingIdentification as unknown as PendingIdentificationService,
     );
     response = { render: jest.fn() };
   });
@@ -189,6 +203,40 @@ describe("SettingsWebController", () => {
         activeTab: "maintenance",
         isAdmin: false,
       }),
+    );
+  });
+
+  it("starts pending identification for the signed-in user only and shows the pending count", async () => {
+    await controller.startPendingIdentification(response as unknown as Response, nonAdminUser);
+
+    expect(pendingIdentification.start).toHaveBeenCalledWith("user-2");
+    expect(pendingIdentification.countPending).toHaveBeenCalledWith("user-2");
+    expect(response.render).toHaveBeenCalledWith(
+      "settings",
+      expect.objectContaining({
+        activeTab: "maintenance",
+        pendingIdentificationCount: 3,
+        success: "Identifying pending items in the background",
+      }),
+    );
+  });
+
+  it("reports when pending identification is already running or not running", async () => {
+    pendingIdentification.start.mockReturnValue(false);
+    pendingIdentification.stop.mockReturnValue(false);
+
+    await controller.startPendingIdentification(response as unknown as Response, user);
+    await controller.stopPendingIdentification(response as unknown as Response, user);
+
+    expect(response.render).toHaveBeenNthCalledWith(
+      1,
+      "settings",
+      expect.objectContaining({ error: "Pending identification is already running" }),
+    );
+    expect(response.render).toHaveBeenNthCalledWith(
+      2,
+      "settings",
+      expect.objectContaining({ error: "Pending identification is not running" }),
     );
   });
 

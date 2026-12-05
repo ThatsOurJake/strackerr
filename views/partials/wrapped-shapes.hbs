@@ -1,0 +1,20 @@
+<div aria-hidden="true"
+  class="pointer-events-none absolute {{scaleClass}} {{#if positionClass}}{{positionClass}}{{else}}{{cluster.position}}{{/if}}"
+  style="width: 14em; height: 9em;">
+  {{#each cluster.shapes}}
+  {{#if (eq kind "squiggle")}}
+  <svg class="absolute {{className}}" style="{{style}}" viewBox="0 0 100 40" fill="none">
+    <path d="M7 20 Q 17.5 4 28 20 T 50 20 T 72 20 T 93 20" stroke="currentColor" stroke-width="9"
+      stroke-linecap="round" />
+  </svg>
+  {{else if (eq kind "dots")}}
+  <svg class="absolute {{className}}" style="{{style}}" viewBox="0 0 30 30" fill="currentColor">
+    <circle cx="5" cy="5" r="3.5" /><circle cx="15" cy="5" r="3.5" /><circle cx="25" cy="5" r="3.5" />
+    <circle cx="5" cy="15" r="3.5" /><circle cx="15" cy="15" r="3.5" /><circle cx="25" cy="15" r="3.5" />
+    <circle cx="5" cy="25" r="3.5" /><circle cx="15" cy="25" r="3.5" /><circle cx="25" cy="25" r="3.5" />
+  </svg>
+  {{else}}
+  <span class="absolute block {{className}}" style="{{style}}"></span>
+  {{/if}}
+  {{/each}}
+</div>

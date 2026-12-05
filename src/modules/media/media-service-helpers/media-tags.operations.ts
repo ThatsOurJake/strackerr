@@ -38,8 +38,13 @@ export class MediaTagsOperations {
     userId: string,
     providerNamespace: string,
     tags: string[],
+    genres: string[] = [],
   ): Promise<void> {
-    const normalizedTags = normalizeTagInputs(tags, stripHtmlTags);
+    const genreRankByKey = new Map(
+      normalizeTagInputs(genres, stripHtmlTags).map((genre, index) => [genre.normalizedKey, index]),
+    );
+    // Genres are always stored as tags too, even if a provider only reported them as genres.
+    const normalizedTags = normalizeTagInputs([...tags, ...genres], stripHtmlTags);
 
     await this.prisma.$transaction(async (transaction) => {
       await transaction.mediaItemTag.deleteMany({
@@ -95,6 +100,8 @@ export class MediaTagsOperations {
             tagId: resolved.id,
             source: TagLinkSource.PROVIDER,
             providerNamespace,
+            isGenre: genreRankByKey.has(tag.normalizedKey),
+            genreRank: genreRankByKey.get(tag.normalizedKey) ?? null,
           };
         }),
       });

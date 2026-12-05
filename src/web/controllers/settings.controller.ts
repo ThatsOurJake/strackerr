@@ -20,6 +20,7 @@ import { AdminGuard } from "../../modules/auth/guards/admin.guard";
 import { JwtAuthGuard } from "../../modules/auth/guards/jwt-auth.guard";
 import { MetadataService } from "../../modules/metadata/metadata.service";
 import { MetadataProviderName } from "../../modules/metadata/metadata-provider.interface";
+import { PendingIdentificationService } from "../../modules/media/pending-identification.service";
 import { UsersService } from "../../modules/users/users.service";
 import {
   buildPasswordErrors,
@@ -48,6 +49,7 @@ export class SettingsWebController {
     private readonly imageCleanupService: ImageCleanupService,
     private readonly orphanedItemCleanupService: OrphanedItemCleanupService,
     private readonly orphanedTagCleanupService: OrphanedTagCleanupService,
+    private readonly pendingIdentificationService: PendingIdentificationService,
   ) { }
 
   @Get()
@@ -262,6 +264,38 @@ export class SettingsWebController {
     }
   }
 
+  @Post("identification/start")
+  async startPendingIdentification(
+    @Res() res: Response,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    const started = this.pendingIdentificationService.start(user.userId);
+    return this.renderSettings(
+      res,
+      user,
+      "maintenance",
+      started
+        ? { success: "Identifying pending items in the background" }
+        : { error: "Pending identification is already running" },
+    );
+  }
+
+  @Post("identification/stop")
+  async stopPendingIdentification(
+    @Res() res: Response,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    const stopped = this.pendingIdentificationService.stop(user.userId);
+    return this.renderSettings(
+      res,
+      user,
+      "maintenance",
+      stopped
+        ? { success: "Pending identification will stop after the current item" }
+        : { error: "Pending identification is not running" },
+    );
+  }
+
   @Post("images/cleanup")
   @UseGuards(AdminGuard)
   async cleanupImages(
@@ -343,7 +377,7 @@ export class SettingsWebController {
     activeTab: SettingsTab,
     feedback: SettingsFeedback = {},
   ) {
-    const [providerKeys, userRecord, providerPreferences] = await Promise.all([
+    const [providerKeys, userRecord, providerPreferences, pendingIdentificationCount] = await Promise.all([
       this.usersService.listProviderKeysForUser(user.userId),
       this.usersService.findById(user.userId),
       getProviderPreferences(
@@ -351,6 +385,9 @@ export class SettingsWebController {
         this.metadataService,
         user.userId,
       ),
+      activeTab === "maintenance"
+        ? this.pendingIdentificationService.countPending(user.userId)
+        : Promise.resolve(0),
     ]);
     const configuredProviders = new Set(
       providerKeys.map((key) => key.provider),
@@ -369,6 +406,8 @@ export class SettingsWebController {
       imageCleanup: this.imageCleanupService.getStatus(),
       orphanedItemCleanup: this.orphanedItemCleanupService.getStatus(),
       orphanedTagCleanup: this.orphanedTagCleanupService.getStatus(),
+      pendingIdentification: this.pendingIdentificationService.getStatus(user.userId),
+      pendingIdentificationCount,
       ...feedback,
     });
   }

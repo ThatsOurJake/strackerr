@@ -102,6 +102,7 @@ export class AniListProvider implements IMetadataProvider {
   }
 
   private mapItem(item: AniListMedia): MediaItemDetail {
+    const genres = (item.genres ?? []).filter((genre) => genre.trim().length > 0);
     const tags = [
       ...(item.genres ?? []),
       ...(item.tags?.map((tag) => tag.name ?? "") ?? []),
@@ -115,6 +116,7 @@ export class AniListProvider implements IMetadataProvider {
       imageUrl: item.coverImage?.large ?? undefined,
       description: stripHtml(item.description),
       ...(tags.length > 0 ? { tags } : {}),
+      ...(genres.length > 0 ? { genres } : {}),
       duration: item.averageEpisodeDuration
         ? Math.round(item.averageEpisodeDuration / 60)
         : undefined,

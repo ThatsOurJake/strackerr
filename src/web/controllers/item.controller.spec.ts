@@ -191,6 +191,7 @@ describe("ItemController", () => {
         aliasProviderNamespace: ["tmdb", "imdb"],
         aliasExternalId: ["157336", "tt2543164"],
         aliasRemove: ["new-0"],
+        mainGenre: " Sci-Fi ",
       },
       response as unknown as Response,
     );
@@ -215,6 +216,7 @@ describe("ItemController", () => {
           remove: true,
         },
       ],
+      mainGenre: "Sci-Fi",
     });
     expect(response.redirect).toHaveBeenCalledWith(
       "/items/item-1?success=Item%20changes%20saved",

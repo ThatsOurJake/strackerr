@@ -1,4 +1,4 @@
-import { ConflictException, ForbiddenException, NotFoundException } from "@nestjs/common";
+import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from "@nestjs/common";
 import { MediaItem, MediaType } from "@prisma/client";
 import type { PrismaService } from "../../infrastructure/database/prisma.service";
 import { CollectionService } from "./collection.service";
@@ -18,6 +18,7 @@ const mediaItem = (id: string, title: string, overrides: Partial<MediaItem> = {}
   imageSourceUrl: null,
   year: null,
   duration: null,
+  mainGenre: null,
   createdAt: new Date(),
   updatedAt: new Date(),
   ...overrides,
@@ -257,6 +258,37 @@ describe("CollectionService", () => {
       },
     });
     expect(result).toEqual({ itemId: "movie-1", stillAccessible: true });
+  });
+
+  it("saves a main genre only when it is one of the item's genres", async () => {
+    const detail = {
+      ...mediaItem("show-1", "Heartstopper", { type: MediaType.TV_SHOW, createdByUserId: "user-2" }),
+      externalAliases: [],
+      logEntries: [],
+      mediaTags: [
+        { tagId: "t1", source: "PROVIDER", isGenre: true, genreRank: 0, tag: { displayName: "Drama" } },
+        { tagId: "t2", source: "PROVIDER", isGenre: false, genreRank: null, tag: { displayName: "lgbt" } },
+        { tagId: "t3", source: "MANUAL", isGenre: false, genreRank: null, tag: { displayName: "Horror" } },
+      ],
+      episodes: [],
+    };
+    const input = { title: "Heartstopper", description: null, addTags: [], removeTagIds: [], removeLogEntryIds: [], aliases: [] };
+    prisma.mediaItem.findFirst
+      .mockResolvedValueOnce({ id: "show-1", type: MediaType.TV_SHOW, parentId: null })
+      .mockResolvedValueOnce(detail)
+      .mockResolvedValueOnce({ id: "show-1", type: MediaType.TV_SHOW, parentId: null })
+      .mockResolvedValueOnce(detail);
+    prisma.mediaExternalAlias.findMany.mockResolvedValue([]);
+    prisma.mediaExternalId.findMany.mockResolvedValue([]);
+
+    await service.bulkEditItem("user-2", "show-1", { ...input, mainGenre: "LGBTQ+" });
+
+    expect(prisma.mediaItem.update).toHaveBeenCalledWith({
+      where: { id: "show-1" },
+      data: expect.objectContaining({ mainGenre: "LGBTQ+" }),
+    });
+    await expect(service.bulkEditItem("user-2", "show-1", { ...input, mainGenre: "Horror" }))
+      .rejects.toBeInstanceOf(BadRequestException);
   });
 
   it("rejects removal of unauthorized history rows", async () => {

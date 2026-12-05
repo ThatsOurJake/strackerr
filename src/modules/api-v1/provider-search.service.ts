@@ -135,6 +135,7 @@ export class ProviderSearchService {
       imageUrl: result.imageUrl,
       description: result.description,
       tags: result.tags,
+      genres: result.genres,
     };
   }
 

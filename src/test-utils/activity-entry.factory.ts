@@ -17,6 +17,7 @@ export interface ActivityEntryOverrides {
   seasonNumber?: number | null;
   episodeNumber?: number | null;
   parentTitle?: string;
+  year?: number | null;
 }
 
 export const createActivityEntry = (
@@ -41,6 +42,7 @@ export const createActivityEntry = (
     imageSourceUrl: null,
     year: null,
     duration: null,
+    mainGenre: null,
     createdAt: loggedAt,
     updatedAt: loggedAt,
   } : null;
@@ -71,8 +73,9 @@ export const createActivityEntry = (
       description: null,
       imageUrl: overrides.imageUrl ?? null,
       imageSourceUrl: null,
-      year: null,
+      year: overrides.year ?? null,
       duration: null,
+      mainGenre: null,
       createdAt: loggedAt,
       updatedAt: loggedAt,
       parent,

@@ -72,6 +72,44 @@
     </section>
 
     <section class="rounded-lg border border-border-subtle bg-bg-surface p-4">
+      <h2 class="font-heading text-xl font-bold">Genres</h2>
+      <p class="mt-1 text-sm text-text-secondary">The main genre is the provider's first genre unless you pick another.
+        Every other genre, including themes from tags like LGBTQ+, is a subgenre. Wrapped uses both.</p>
+      {{#if genres.length}}
+      <fieldset class="mt-4">
+        <legend class="sr-only">Main genre</legend>
+        <div class="divide-y divide-border-subtle border-y border-border-subtle">
+          <label class="flex cursor-pointer items-center justify-between gap-4 py-3">
+            <span class="text-sm text-text-secondary">{{#if providerMainGenre}}Use provider's main genre
+              ({{providerMainGenre}}){{else}}No main genre{{/if}}</span>
+            <input type="radio" name="mainGenre" value="" {{#unless userPickedMainGenre}}checked{{/unless}}
+              class="h-4 w-4 border-border-subtle bg-bg-elevated text-type-{{accent}} focus:ring-type-{{accent}}" />
+          </label>
+          {{#each genres}}
+          <label class="flex cursor-pointer items-center justify-between gap-4 py-3">
+            <span class="min-w-0">
+              <span class="flex flex-wrap items-center gap-2 text-sm text-text-primary"><i data-lucide="{{icon}}"
+                  class="h-4 w-4 shrink-0 text-type-{{../accent}}" aria-hidden="true"></i>{{name}}{{#if isMain}}<span
+                  class="rounded-full border border-type-{{../accent}}/40 bg-type-{{../accent}}/15 px-2 py-0.5 font-heading text-[11px] font-semibold uppercase tracking-wide text-type-{{../accent}}">Main</span>{{else}}<span
+                  class="rounded-full border border-border-subtle bg-bg-elevated px-2 py-0.5 font-heading text-[11px] font-semibold uppercase tracking-wide text-text-secondary">Subgenre</span>{{/if}}{{#if
+                isProviderMain}}<span class="text-xs text-text-secondary">provider's main</span>{{/if}}</span>
+              <span class="block truncate text-xs text-text-secondary">from {{#each from}}{{#unless @first}},
+                {{/unless}}&ldquo;{{this}}&rdquo;{{/each}}</span>
+            </span>
+            <input type="radio" name="mainGenre" value="{{name}}" {{#if isMain}}{{#if
+              ../userPickedMainGenre}}checked{{/if}}{{/if}}
+              class="h-4 w-4 border-border-subtle bg-bg-elevated text-type-{{../accent}} focus:ring-type-{{../accent}}" />
+          </label>
+          {{/each}}
+        </div>
+      </fieldset>
+      {{else}}
+      <p class="mt-4 text-sm text-text-secondary">No genres yet. Identify or refetch this item to pull genres from a
+        provider.</p>
+      {{/if}}
+    </section>
+
+    <section class="rounded-lg border border-border-subtle bg-bg-surface p-4">
       <h2 class="font-heading text-xl font-bold">Tags</h2>
       <p class="mt-1 text-sm text-text-secondary">Add manual tags as a comma-separated list, and optionally remove
         existing tags.</p>
@@ -83,11 +121,14 @@
         </label>
       </div>
       {{#if hasTags}}
-      <div class="mt-4 divide-y divide-border-subtle border-y border-border-subtle">
-        {{#each tags}}
+      {{#each tagGroups}}
+      <h3 class="mt-5 font-heading text-[11px] font-semibold uppercase tracking-wide text-text-secondary">{{title}}</h3>
+      <div class="mt-2 divide-y divide-border-subtle border-y border-border-subtle">
+        {{#each rows}}
         <label class="flex cursor-pointer items-center justify-between gap-4 py-3">
           <span class="min-w-0">
-            <span class="block text-sm text-text-primary">{{label}}</span>
+            <span class="block text-sm text-text-primary">{{label}}{{#if mapsTo}}<span
+                class="ml-2 text-xs text-text-secondary">&rarr; {{mapsTo}}</span>{{/if}}</span>
             <span class="block truncate text-xs text-text-secondary">{{sourceLabel}}</span>
           </span>
           <span class="flex items-center gap-3">
@@ -99,6 +140,7 @@
         </label>
         {{/each}}
       </div>
+      {{/each}}
       {{else}}
       <p class="mt-4 text-sm text-text-secondary">No tags assigned yet.</p>
       {{/if}}

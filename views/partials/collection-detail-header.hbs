@@ -25,6 +25,16 @@
     <h1 class="mt-3 font-heading text-3xl font-extrabold tracking-tight">{{title}}</h1>
     {{#if artist}}<p class="mt-1 text-base text-text-secondary">{{artist}}</p>{{/if}}
     {{#if year}}<p class="mt-1 text-sm text-text-secondary">{{year}}</p>{{/if}}
+    {{#if genres.length}}
+    <ul class="mt-3 flex flex-wrap gap-1.5" aria-label="Genres">
+      {{#each genres}}
+      <li
+        class="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-heading text-[11px] font-semibold uppercase tracking-wide {{#if isMain}}border-type-{{../accent}} bg-type-{{../accent}} text-black{{else}}border-border-subtle bg-bg-elevated text-text-secondary{{/if}}">
+        <i data-lucide="{{icon}}" class="h-3 w-3 shrink-0" aria-hidden="true"></i>{{#if isMain}}<span
+          class="sr-only">Main genre: </span>{{/if}}{{name}}</li>
+      {{/each}}
+    </ul>
+    {{/if}}
     {{#if description}}<p class="mt-4 max-w-3xl text-sm leading-6 text-text-secondary">{{description}}</p>{{/if}}
     <div class="mt-5 flex flex-wrap items-center gap-3">
       {{#if identifyUrl}}<a href="{{identifyUrl}}" hx-get="{{identifyUrl}}" hx-target="#identify-panel"

@@ -6,6 +6,7 @@ import type { AuthenticatedUser } from "../../modules/auth/authenticated-user.in
 import { CurrentUser } from "../../modules/auth/decorators/current-user.decorator";
 import { JwtAuthGuard } from "../../modules/auth/guards/jwt-auth.guard";
 import { STATS_PERIODS, StatsService } from "../../modules/stats/stats.service";
+import { TvRewatchService } from "../../modules/stats/tv-rewatch.service";
 import { formatDuration, mediaTypeDetails, toEntryViewModel } from "../activity-view-model";
 import { buildWeeklyNostalgiaCard, buildYearTypeBreakdownRows } from "./stats.controller.helpers";
 
@@ -17,6 +18,7 @@ export class StatsController {
   constructor(
     private readonly statsService: StatsService,
     private readonly cacheService: AppCacheService,
+    private readonly tvRewatchService: TvRewatchService,
   ) { }
 
   @Get()
@@ -37,7 +39,7 @@ export class StatsController {
     }
 
     const range = this.statsService.resolveDateRange(period);
-    const [totals, chart, topItems, averageDurations, weeklyNostalgiaInsight] = await Promise.all([
+    const [totals, chart, topItems, averageDurations, weeklyNostalgiaInsight, tvRewatches] = await Promise.all([
       this.statsService.totalTimeByType(user.userId, range),
       this.statsService.activityChart(user.userId, period, range),
       this.statsService.topItems(user.userId, range),
@@ -45,6 +47,7 @@ export class StatsController {
       period === "this-week"
         ? this.statsService.thisWeekPriorYearsInsight(user.userId)
         : Promise.resolve(null),
+      this.tvRewatchService.findRewatches(user.userId, range),
     ]);
     const timeByType = Object.entries(totals).map(([type, minutes]) => ({
       ...mediaTypeDetails(type as Parameters<typeof mediaTypeDetails>[0]),
@@ -74,6 +77,7 @@ export class StatsController {
       timeByType,
       averageSessionDurationByType,
       weeklyNostalgia,
+      tvRewatches: tvRewatches.map((show) => ({ ...show, detailUrl: `/items/${show.id}` })),
       chartJson: JSON.stringify(chartInHours),
       topItems: topItems.map((item) => ({
         ...toEntryViewModel({

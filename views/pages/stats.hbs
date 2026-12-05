@@ -1,6 +1,14 @@
 <div class="mx-auto max-w-6xl">
-  <h1 class="font-heading text-3xl font-extrabold tracking-tight">Stats</h1>
-  <p class="mt-2 text-sm text-text-secondary">{{periodRangeLabel}}</p>
+  <div class="flex flex-wrap items-end justify-between gap-4">
+    <div>
+      <h1 class="font-heading text-3xl font-extrabold tracking-tight">Stats</h1>
+      <p class="mt-2 text-sm text-text-secondary">{{periodRangeLabel}}</p>
+    </div>
+    <a href="/wrapped"
+      class="inline-flex items-center gap-2 rounded-lg border border-border-subtle bg-bg-elevated px-4 py-2 font-heading text-sm font-semibold text-text-primary active:scale-[0.98] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-text-primary">
+      <i data-lucide="gift" class="h-4 w-4"></i>Your Wraps
+    </a>
+  </div>
   <nav class="mt-6 flex gap-2 overflow-x-auto pb-2" aria-label="Stats period">
     {{#each periods}}
     <a href="/stats?period={{slug}}"
@@ -104,6 +112,22 @@
       {{/if}}
     </article>
   </section>
+
+  {{#if tvRewatches.length}}
+  <section class="mt-12">
+    <h2 class="mb-2 font-heading text-xl font-bold">TV shows rewatched</h2>
+    <p class="mb-4 text-xs text-text-secondary">Whole-show rewatches completed in this period: at least 75% of
+      episodes in every regular season, excluding the first viewing and stats-excluded logs.</p>
+    <div class="divide-y divide-border-subtle border-y border-border-subtle">
+      {{#each tvRewatches}}
+      <a href="{{detailUrl}}" class="flex items-center justify-between gap-3 px-2 py-3 hover:bg-bg-elevated">
+        <span class="min-w-0 truncate font-heading font-bold">{{title}}</span>
+        <span class="shrink-0 text-sm text-text-secondary">{{count}} {{#if (eq count 1)}}rewatch{{else}}rewatches{{/if}}</span>
+      </a>
+      {{/each}}
+    </div>
+  </section>
+  {{/if}}
 
   <section class="mt-12">
     <h2 class="mb-4 font-heading text-xl font-bold">Top items</h2>

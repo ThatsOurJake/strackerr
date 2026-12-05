@@ -235,6 +235,49 @@
       </form>
     </div>
 
+    <div class="rounded border border-border bg-bg-surface p-4">
+      <h2 class="mb-2 text-heading font-heading">Identify Pending Items</h2>
+      <p class="mb-4 text-body text-text-secondary">Fetch metadata for unidentified items that already have an id for
+        your configured provider, such as tracks imported with a MusicBrainz id. Runs in the background and respects
+        provider rate limits (MusicBrainz allows about one item a second).</p>
+      {{#if (eq pendingIdentification.state 'running')}}
+      <p class="mb-4 text-body text-type-tv" role="status">Running: identified {{pendingIdentification.identified}} of
+        {{pendingIdentification.total}} ({{pendingIdentification.failed}} failed). Reload to update.</p>
+      {{else if (eq pendingIdentification.state 'stopping')}}
+      <p class="mb-4 text-body text-type-tv" role="status">Stopping after the current item.</p>
+      {{else}}
+      {{#if (eq pendingIdentification.state 'completed')}}
+      <p class="mb-4 text-body text-text-secondary" role="status">Last run identified
+        {{pendingIdentification.identified}} item(s) with {{pendingIdentification.failed}} failure(s).</p>
+      {{/if}}
+      {{#if (eq pendingIdentification.state 'stopped')}}
+      <p class="mb-4 text-body text-text-secondary" role="status">Stopped after identifying
+        {{pendingIdentification.identified}} item(s). Start again to continue.</p>
+      {{/if}}
+      {{#if (eq pendingIdentification.state 'failed')}}
+      <p class="mb-4 text-body text-red-400" role="alert">The last run failed. Check the application logs.</p>
+      {{/if}}
+      <p class="mb-4 text-body text-text-secondary" role="status">{{pendingIdentificationCount}} item(s) waiting to be
+        identified.</p>
+      {{/if}}
+      {{#if (eq pendingIdentification.state 'running')}}
+      <form method="POST" action="/settings/identification/stop" hx-post="/settings/identification/stop"
+        hx-target="body">
+        <input type="hidden" name="_csrf" value="{{csrfToken}}" />
+        <button type="submit"
+          class="rounded bg-red-600 px-4 py-2 font-heading text-body font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40">Stop</button>
+      </form>
+      {{else}}
+      <form method="POST" action="/settings/identification/start" hx-post="/settings/identification/start"
+        hx-target="body">
+        <input type="hidden" name="_csrf" value="{{csrfToken}}" />
+        <button type="submit" {{#if (eq pendingIdentification.state 'stopping' )}}disabled{{/if}}
+          class="rounded bg-type-music px-4 py-2 font-heading text-body font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40">Identify
+          pending items</button>
+      </form>
+      {{/if}}
+    </div>
+
     {{#if isAdmin}}
     <div class="space-y-4">
       <div class="mb-3">

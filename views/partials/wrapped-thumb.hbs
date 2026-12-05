@@ -1,0 +1,7 @@
+{{#if (thumbnailUrl imageUrl)}}<img data-image-fallback
+  src="{{#if large}}{{localImageUrl imageUrl}}{{else}}{{thumbnailUrl imageUrl}}{{/if}}" alt=""
+  class="{{sizeClass}} shrink-0 rounded object-cover" /><span
+  class="hidden {{sizeClass}} shrink-0 items-center justify-center rounded {{fallbackClass}}"><i data-lucide="{{icon}}"
+    class="h-5 w-5"></i></span>{{else}}<span
+  class="flex {{sizeClass}} shrink-0 items-center justify-center rounded {{fallbackClass}}"><i data-lucide="{{icon}}"
+    class="h-5 w-5"></i></span>{{/if}}

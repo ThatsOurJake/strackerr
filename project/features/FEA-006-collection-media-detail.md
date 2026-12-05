@@ -8,6 +8,16 @@ Users can browse their logged media collection and inspect a single media item's
 - Alphabetical sidebar and unidentified-item filter.
 - Per-item detail pages for movies, TV shows, games, board games, and music tracks.
 - TV show detail view with seasons and episodes.
+- Watched episode rows show the latest watch date, episode watch count, and total
+  duration. A keyboard-accessible disclosure opens watch history, newest first:
+  the latest three entries show dates and durations, with older watches behind a
+  second disclosure. Watch notes are not displayed. Unwatched episodes have no
+  history disclosure. Episode watches remain separate from whole-show rewatches.
+- TV detail shows "Rewatched times" for the whole show, excluding the first viewing.
+  Each viewing requires at least 75% (rounded up) of cached episodes in every regular
+  season to have that many logged watches. Specials (Season 0) and episodes without
+  a season number are excluded. Rewatching only some seasons does not count.
+  Missing catalog episodes cannot be inferred; counts use the currently cached catalog.
 
 ## Dependencies
 - FEA-002 provides media and log data.

@@ -36,9 +36,20 @@
       {{/each}}
     </div>
 
-    <div class="rounded-lg border border-border-subtle bg-bg-elevated p-3">
-      <h4 class="font-heading text-sm font-semibold">Tags Preview</h4>
-      <p class="mt-1 text-xs text-text-secondary">Provider tags will sync on apply. Manual tags are preserved.</p>
+    <div class="rounded-lg border border-border-subtle bg-bg-elevated p-3" data-field-row>
+      <label class="flex items-start justify-between gap-3">
+        <span class="min-w-0 flex-1">
+          <span class="flex items-center gap-2">
+            <span class="font-heading text-sm font-semibold">Tags</span>
+            <span
+              class="inline-flex rounded-full border border-border-subtle px-2 py-0.5 text-[10px] uppercase tracking-wide text-text-secondary"
+              data-keep-current-label>Apply change</span>
+          </span>
+          <span class="mt-1 block text-xs text-text-secondary">Replaces this provider's tags. Manual tags are preserved.</span>
+        </span>
+        <input type="checkbox" name="fields" value="tags" checked data-field-checkbox
+          class="mt-0.5 h-4 w-4 rounded border-border-subtle bg-bg-base text-type-tv focus:ring-type-tv" />
+      </label>
 
       <div class="mt-3 grid gap-2 text-xs sm:grid-cols-3">
         <div>

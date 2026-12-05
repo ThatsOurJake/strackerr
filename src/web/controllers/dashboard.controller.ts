@@ -6,11 +6,13 @@ import { ActivityService } from "../../modules/activity/activity.service";
 import type { AuthenticatedUser } from "../../modules/auth/authenticated-user.interface";
 import { CurrentUser } from "../../modules/auth/decorators/current-user.decorator";
 import { JwtAuthGuard } from "../../modules/auth/guards/jwt-auth.guard";
+import { WrappedService } from "../../modules/stats/wrapped.service";
 import {
   formatDuration,
   mediaTypeDetails,
   toDayViewModels,
 } from "../activity-view-model";
+import { buildWrappedTheme, type WrappedTheme } from "../wrapped-view-model";
 
 @Controller()
 @UseGuards(JwtAuthGuard)
@@ -18,6 +20,7 @@ export class DashboardController {
   constructor(
     private readonly activityService: ActivityService,
     private readonly cacheService: AppCacheService,
+    private readonly wrappedService: WrappedService,
   ) { }
 
   @Get()
@@ -25,11 +28,12 @@ export class DashboardController {
     @CurrentUser() user: AuthenticatedUser,
     @Res() response: Response,
   ) {
+    const wrappedInvite = await this.wrappedInvite(user.userId);
     const cacheKey = CacheKeys.dashboard(user.userId);
     const cached =
       await this.cacheService.get<Record<string, unknown>>(cacheKey);
     if (cached) {
-      return response.render("dashboard", { title: "Dashboard", ...cached });
+      return response.render("dashboard", { title: "Dashboard", ...cached, wrappedInvite });
     }
 
     const dateFrom = new Date();
@@ -53,6 +57,17 @@ export class DashboardController {
       hasActivity: entries.length > 0,
     };
     await this.cacheService.set(cacheKey, model, 300, user.userId);
-    return response.render("dashboard", { title: "Dashboard", ...model });
+    return response.render("dashboard", { title: "Dashboard", ...model, wrappedInvite });
+  }
+
+  // Resolved per request (outside the dashboard cache) so the invite appears and disappears with December.
+  private async wrappedInvite(userId: string): Promise<{ year: number; url: string; theme: WrappedTheme } | null> {
+    const now = new Date();
+    if (!WrappedService.isWrappedSeason(now)) {
+      return null;
+    }
+    const year = now.getFullYear();
+    const hasActivity = await this.wrappedService.hasActivityInYear(userId, year, now);
+    return hasActivity ? { year, url: `/wrapped/${year}`, theme: buildWrappedTheme(year) } : null;
   }
 }

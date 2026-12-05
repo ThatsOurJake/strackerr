@@ -35,6 +35,9 @@ This folder defines the product-level features for STrackerr. Each feature file 
 | [FEA-027: User-Scoped Media Identity and Enrichment](./FEA-027-user-scoped-media-identity.md) | User-owned media items with per-user provider ids and aliases, selective field application on identify/refetch, and user-scoped API and episode sync | TICKET-077, TICKET-078, TICKET-079, TICKET-080 |
 | [FEA-028: Authenticated Metadata Provider Search API](./FEA-028-authenticated-metadata-provider-search-api.md) | Credential-backed TMDB, IGDB, and BoardGameGeek search endpoints that keep provider secrets server-side and return normalized importer results, including full TMDB TV episode mappings | TICKET-081, TICKET-082, TICKET-083, TICKET-084 |
 | [FEA-029: Stats-Excluded Activity Entries](./FEA-029-stats-excluded-activity-entries.md) | Activity entries that stay in history but are ignored by stats, recaps, and nostalgia insights (importer backfills) | TICKET-085 |
+| [FEA-030: Yearly Wrapped](./FEA-030-yearly-wrapped.md) | A December dashboard invite to a fun, scrollable year-in-review with per-type highlights, persona, streaks, genres, and year-over-year comparisons; every year reachable from a themed "Your Wraps" page linked from Stats | TICKET-087, TICKET-088, TICKET-089, TICKET-090 |
+| [FEA-031: Cross-Type Genres](./FEA-031-cross-type-genres.md) | Provider genres stored separately from keywords, mapped onto a shared vocabulary, powering Wrapped genres, taste badges, and a cross-media Genre of the year | TICKET-091, TICKET-092, TICKET-093 |
+| [FEA-032: Item Main Genres and Subgenres](./FEA-032-item-main-genres-and-subgenres.md) | Provider-ordered main genres with user override, subgenres from other genres and promoted tags, item page genre chips, a grouped edit screen, and Wrapped lead genres | TICKET-094, TICKET-095, TICKET-096 |
 
 ## Agent Workflow
 

@@ -5,6 +5,7 @@ import type {
   ActivityService,
 } from "../../modules/activity/activity.service";
 import type { AuthenticatedUser } from "../../modules/auth/authenticated-user.interface";
+import type { WrappedService } from "../../modules/stats/wrapped.service";
 import { createActivityEntry } from "../../test-utils/activity-entry.factory";
 import { DashboardController } from "./dashboard.controller";
 
@@ -19,6 +20,7 @@ describe("DashboardController", () => {
   let groupByDay: jest.Mock;
   let cacheGet: jest.Mock;
   let cacheSet: jest.Mock;
+  let hasActivityInYear: jest.Mock;
   let controller: DashboardController;
   let response: { render: jest.Mock };
 
@@ -28,9 +30,11 @@ describe("DashboardController", () => {
     groupByDay = jest.fn();
     cacheGet = jest.fn();
     cacheSet = jest.fn();
+    hasActivityInYear = jest.fn().mockResolvedValue(true);
     controller = new DashboardController(
       { findByUser, groupByDay } as unknown as ActivityService,
       { get: cacheGet, set: cacheSet } as unknown as AppCacheService,
+      { hasActivityInYear } as unknown as WrappedService,
     );
     response = { render: jest.fn() };
   });
@@ -81,8 +85,42 @@ describe("DashboardController", () => {
       title: "Dashboard",
       hasActivity: false,
       days: [],
+      wrappedInvite: null,
     });
     expect(findByUser).not.toHaveBeenCalled();
     expect(cacheSet).not.toHaveBeenCalled();
+    expect(hasActivityInYear).not.toHaveBeenCalled();
+  });
+
+  describe("wrapped invite", () => {
+    beforeEach(() => {
+      cacheGet.mockResolvedValue({ hasActivity: false, days: [] });
+    });
+
+    it("invites the user to the current year's Wrapped in December, even on a cache hit", async () => {
+      jest.setSystemTime(new Date(2026, 11, 1, 9));
+
+      await controller.dashboard(user, response as unknown as Response);
+
+      expect(hasActivityInYear).toHaveBeenCalledWith("user-2", 2026, new Date(2026, 11, 1, 9));
+      expect(response.render).toHaveBeenCalledWith(
+        "dashboard",
+        expect.objectContaining({
+          wrappedInvite: { year: 2026, url: "/wrapped/2026", theme: expect.objectContaining({ hero: expect.any(Object) }) },
+        }),
+      );
+    });
+
+    it("hides the invite in December when the user has no activity this year", async () => {
+      jest.setSystemTime(new Date(2026, 11, 31, 23));
+      hasActivityInYear.mockResolvedValue(false);
+
+      await controller.dashboard(user, response as unknown as Response);
+
+      expect(response.render).toHaveBeenCalledWith(
+        "dashboard",
+        expect.objectContaining({ wrappedInvite: null }),
+      );
+    });
   });
 });

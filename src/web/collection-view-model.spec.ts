@@ -1,5 +1,9 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { MediaType } from "@prisma/client";
+import hbs from "hbs";
 import type { MediaDetail } from "../modules/collection/collection.service";
+import { createActivityEntry } from "../test-utils/activity-entry.factory";
 import {
   toCollectionViewModel,
   toItemEditViewModel,
@@ -47,7 +51,10 @@ describe("collection view models", () => {
           seasonNumber: 1,
           episodeNumber: 1,
           title: "Pilot",
-          logEntries: [{ duration: 45 }, { duration: 40 }],
+          logEntries: [
+            createActivityEntry("watch-1", MediaType.TV_EPISODE, { duration: 45 }),
+            createActivityEntry("watch-2", MediaType.TV_EPISODE, { duration: 40 }),
+          ],
         },
         {
           id: "episode-2",
@@ -62,11 +69,144 @@ describe("collection view models", () => {
     const model = toMediaDetailViewModel(detail);
 
     expect(model.episodesWatched).toBe(1);
+    expect(model.rewatchCount).toBe(0);
     expect(model.episodeDuration).toBe("1h 25m");
     expect(model.seasons[0].episodes).toEqual([
       expect.objectContaining({ id: "episode-1", watchCount: 2, totalDuration: "1h 25m", watched: true }),
       expect.objectContaining({ id: "episode-2", watchCount: 0, totalDuration: "0m", watched: false }),
     ]);
+  });
+
+  it("shows the latest episode watch and splits newest-first history without mutating the logs", () => {
+    const episode = createActivityEntry("episode", MediaType.TV_EPISODE, {
+      seasonNumber: 1,
+      episodeNumber: 1,
+    });
+    const logs = [2, 5, 1, 4, 3].map((day) => ({
+      ...createActivityEntry(`watch-${day}`, MediaType.TV_EPISODE, {
+        loggedAt: new Date(`2026-12-0${day}T12:00:00Z`),
+        duration: day === 4 ? null : day === 3 ? 0 : 45,
+      }),
+      description: "Episode watch note",
+    }));
+    const detail: MediaDetail = {
+      ...episode.mediaItem,
+      type: MediaType.TV_SHOW,
+      externalIds: [],
+      externalAliases: [],
+      mediaTags: [],
+      logEntries: [],
+      episodes: [{ ...episode.mediaItem, logEntries: logs }],
+    };
+
+    const model = toMediaDetailViewModel(detail).seasons[0].episodes[0];
+
+    expect(model.latestWatch).toEqual({
+      id: "watch-5",
+      date: "5 Dec 2026",
+      dateTime: "2026-12-05T12:00:00.000Z",
+      durationLabel: "45m",
+    });
+    expect(model.recentWatches).toEqual([
+      model.latestWatch,
+      { id: "watch-4", date: "4 Dec 2026", dateTime: "2026-12-04T12:00:00.000Z", durationLabel: null },
+      { id: "watch-3", date: "3 Dec 2026", dateTime: "2026-12-03T12:00:00.000Z", durationLabel: "0m" },
+    ]);
+    expect(model.olderWatches.map((watch) => watch.id)).toEqual(["watch-2", "watch-1"]);
+    expect(logs.map((log) => log.id)).toEqual(["watch-2", "watch-5", "watch-1", "watch-4", "watch-3"]);
+  });
+
+  it.each([0, 1, 3, 4])("handles the history disclosure boundary with %i episode watches", (count) => {
+    const episode = createActivityEntry("episode", MediaType.TV_EPISODE);
+    const detail: MediaDetail = {
+      ...episode.mediaItem,
+      type: MediaType.TV_SHOW,
+      externalIds: [],
+      externalAliases: [],
+      mediaTags: [],
+      logEntries: [],
+      episodes: [{
+        ...episode.mediaItem,
+        logEntries: Array.from({ length: count }, (_, index) =>
+          createActivityEntry(`watch-${index}`, MediaType.TV_EPISODE),
+        ),
+      }],
+    };
+
+    const model = toMediaDetailViewModel(detail).seasons[0].episodes[0];
+
+    expect(model.watched).toBe(count > 0);
+    expect(model.latestWatch).toEqual(count > 0 ? model.recentWatches[0] : null);
+    expect(model.watchCountLabel).toBe(count === 1 ? "1 watch" : `${count} watches`);
+    expect(model.recentWatches).toHaveLength(Math.min(count, 3));
+    expect(model.olderWatches).toHaveLength(Math.max(count - 3, 0));
+  });
+
+  it("renders episode history disclosures without watch notes or empty history controls", () => {
+    const episode = createActivityEntry("episode", MediaType.TV_EPISODE, {
+      seasonNumber: 1,
+      episodeNumber: 1,
+      title: "Pilot",
+    });
+    const detail: MediaDetail = {
+      ...episode.mediaItem,
+      type: MediaType.TV_SHOW,
+      externalIds: [],
+      externalAliases: [],
+      mediaTags: [],
+      logEntries: [],
+      episodes: [
+        {
+          ...episode.mediaItem,
+          logEntries: [1, 2, 3, 4].map((day) => ({
+            ...createActivityEntry(`watch-${day}`, MediaType.TV_EPISODE, {
+              loggedAt: new Date(`2026-12-0${day}T12:00:00Z`),
+            }),
+            description: "Hidden watch note",
+          })),
+        },
+        { ...episode.mediaItem, id: "unwatched", episodeNumber: 2, title: "Second", logEntries: [] },
+      ],
+    };
+    const handlebars = hbs.create().handlebars;
+    handlebars.registerPartial("collection_detail_header", "");
+    const render = handlebars.compile(
+      readFileSync(join(__dirname, "../../views/pages/collection/tv-show.hbs"), "utf8"),
+    );
+
+    const html = render(toMediaDetailViewModel(detail));
+
+    expect(html).toContain('aria-label="Watch history for season 1, episode 1: Pilot. 4 watches. Last watched 4 Dec 2026."');
+    expect(html).toContain('<time datetime="2026-12-04T12:00:00.000Z">4 Dec 2026</time>');
+    expect(html).toContain("Older watches (1)");
+    expect(html).toContain("No duration");
+    expect(html.match(/class="group\/episode /g)).toHaveLength(1);
+    expect(html).toContain("0 watches");
+    expect(html).not.toContain("Hidden watch note");
+  });
+
+  it("exposes a whole-show count rather than a count for each season", () => {
+    const episode = createActivityEntry("episode", MediaType.TV_EPISODE);
+    const detail = {
+      ...episode.mediaItem,
+      type: MediaType.TV_SHOW,
+      externalIds: [],
+      externalAliases: [],
+      mediaTags: [],
+      logEntries: [],
+      episodes: [1, 2].flatMap((seasonNumber) =>
+        [1, 2, 3, 4].map((episodeNumber) => ({
+          ...episode.mediaItem,
+          seasonNumber,
+          episodeNumber,
+          logEntries: episodeNumber <= 3 ? [episode, episode, episode] : [],
+        })),
+      ),
+    };
+
+    expect(toMediaDetailViewModel(detail).rewatchCount).toBe(2);
+    detail.episodes[4].logEntries = [];
+    expect(toMediaDetailViewModel(detail).rewatchCount).toBe(0);
   });
 
   it("exposes identify for skeletons and refetch for identified items", () => {
@@ -92,6 +232,40 @@ describe("collection view models", () => {
       .toBe("/collection/movie/movie-1/identify");
     expect(toMediaDetailViewModel(identified).identifyUrl).toBeNull();
     expect(toMediaDetailViewModel(identified).refetchUrl).toBe("/collection/movie/movie-1/identify/refetch");
+  });
+
+  it("shows item genres on the detail page and groups tags with their genre mapping on the edit page", () => {
+    const detail = {
+      id: "show-1",
+      type: MediaType.TV_SHOW,
+      title: "Heartstopper",
+      isSkeleton: false,
+      description: null,
+      imageUrl: null,
+      mainGenre: null,
+      externalIds: [],
+      mediaTags: [
+        { tagId: "t1", source: "PROVIDER", providerNamespace: "tmdb", isGenre: true, genreRank: 0, tag: { displayName: "Drama" } },
+        { tagId: "t2", source: "PROVIDER", providerNamespace: "tmdb", isGenre: false, genreRank: null, tag: { displayName: "lgbt" } },
+        { tagId: "t3", source: "PROVIDER", providerNamespace: "tmdb", isGenre: false, genreRank: null, tag: { displayName: "sitcom" } },
+        { tagId: "t4", source: "MANUAL", providerNamespace: "", isGenre: false, genreRank: null, tag: { displayName: "comfort" } },
+      ],
+      logEntries: [],
+      episodes: [],
+      externalAliases: [],
+    } as unknown as MediaDetail;
+
+    expect(toMediaDetailViewModel(detail).genres.map((genre) => [genre.name, genre.isMain]))
+      .toEqual([["Drama", true], ["LGBTQ+", false]]);
+
+    const edit = toItemEditViewModel(detail, { mainGenre: "LGBTQ+" });
+    expect(edit).toMatchObject({ providerMainGenre: "Drama", userPickedMainGenre: true });
+    expect(edit.genres.map((genre) => genre.name)).toEqual(["LGBTQ+", "Drama"]);
+    expect(edit.tagGroups.map((group) => [group.title, group.rows.map((row) => [row.label, row.mapsTo])])).toEqual([
+      ["Provider genres", [["Drama", "Drama"]]],
+      ["Provider keywords", [["lgbt", "LGBTQ+"], ["sitcom", null]]],
+      ["Manual tags", [["comfort", null]]],
+    ]);
   });
 
   it("uses the latest session description as music header artist fallback", () => {

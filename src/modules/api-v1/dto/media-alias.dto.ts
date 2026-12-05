@@ -22,6 +22,7 @@ export const IDENTIFY_FIELD_VALUES = [
   "year",
   "duration",
   "artwork",
+  "tags",
 ] as const;
 export type IdentifyFieldValue = (typeof IDENTIFY_FIELD_VALUES)[number];
 
@@ -214,13 +215,13 @@ export class IdentifyMediaRequestDto {
     type: [String],
     enum: IDENTIFY_FIELD_VALUES,
     description:
-      "Optional list of metadata fields to apply. When omitted, all available provider fields are applied.",
-    example: ["title", "year", "artwork"],
+      "Optional list of metadata fields to apply. When omitted, all available provider fields are applied. `tags` replaces this provider's tags; manual tags are kept.",
+    example: ["title", "year", "artwork", "tags"],
   })
   @IsOptional()
   @IsArray()
   @ArrayNotEmpty()
-  @ArrayMaxSize(5)
+  @ArrayMaxSize(IDENTIFY_FIELD_VALUES.length)
   @IsIn(IDENTIFY_FIELD_VALUES, { each: true })
   fields?: IdentifyFieldValue[];
 }

@@ -23,6 +23,7 @@ import { ItemController } from "./controllers/item.controller";
 import { SearchController } from "./controllers/search.controller";
 import { SettingsWebController } from "./controllers/settings.controller";
 import { StatsController } from "./controllers/stats.controller";
+import { WrappedController } from "./controllers/wrapped.controller";
 
 @Module({
   imports: [
@@ -44,6 +45,7 @@ import { StatsController } from "./controllers/stats.controller";
     SearchController,
     HistoryController,
     StatsController,
+    WrappedController,
     CollectionController,
     ItemController,
     AddController,

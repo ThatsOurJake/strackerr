@@ -2,6 +2,7 @@ import type { Response } from "express";
 import type { AppCacheService } from "../../infrastructure/cache/app-cache.service";
 import type { AuthenticatedUser } from "../../modules/auth/authenticated-user.interface";
 import type { StatsService } from "../../modules/stats/stats.service";
+import type { TvRewatchService } from "../../modules/stats/tv-rewatch.service";
 import { StatsController } from "./stats.controller";
 
 const user: AuthenticatedUser = { userId: "user-2", username: "tester", isAdmin: false };
@@ -20,6 +21,7 @@ describe("StatsController", () => {
   };
   let cacheGet: jest.Mock;
   let cacheSet: jest.Mock;
+  let findRewatches: jest.Mock;
   let controller: StatsController;
   let response: { redirect: jest.Mock; render: jest.Mock };
 
@@ -37,9 +39,11 @@ describe("StatsController", () => {
     };
     cacheGet = jest.fn();
     cacheSet = jest.fn();
+    findRewatches = jest.fn().mockResolvedValue([]);
     controller = new StatsController(
       statsService as unknown as StatsService,
       { get: cacheGet, set: cacheSet } as unknown as AppCacheService,
+      { findRewatches } as unknown as TvRewatchService,
     );
     response = { redirect: jest.fn(), render: jest.fn() };
   });
@@ -101,6 +105,7 @@ describe("StatsController", () => {
       },
     });
     cacheGet.mockResolvedValue(null);
+    findRewatches.mockResolvedValue([{ id: "show-1", title: "The Show", count: 2 }]);
 
     await controller.stats(undefined, user, response as unknown as Response);
 
@@ -108,12 +113,14 @@ describe("StatsController", () => {
     expect(statsService.totalTimeByType).toHaveBeenCalledWith("user-2", range);
     expect(statsService.activityChart).toHaveBeenCalledWith("user-2", "this-week", range);
     expect(statsService.topItems).toHaveBeenCalledWith("user-2", range);
+    expect(findRewatches).toHaveBeenCalledWith("user-2", range);
     expect(statsService.averageSessionDurationByType).toHaveBeenCalledWith("user-2", range);
     expect(statsService.thisWeekPriorYearsInsight).toHaveBeenCalledWith("user-2");
     expect(response.render).toHaveBeenCalledWith(
       "stats",
       expect.objectContaining({
         periodRangeLabel: "17 Aug 2026 - 23 Aug 2026",
+        tvRewatches: [{ id: "show-1", title: "The Show", count: 2, detailUrl: "/items/show-1" }],
         chartJson: JSON.stringify({
           labels: ["Mon", "Tue"],
           values: [1, 3.3],

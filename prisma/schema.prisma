@@ -76,6 +76,7 @@ model MediaItem {
   imageSourceUrl  String?
   year            Int?
   duration        Int?
+  mainGenre       String?
   createdAt       DateTime                 @default(now())
   updatedAt       DateTime                 @updatedAt
   createdByUser   User                     @relation("MediaItemOwner", fields: [createdByUserId], references: [id], onDelete: Cascade)
@@ -139,6 +140,9 @@ model MediaItemTag {
   tagId             String
   source            TagLinkSource
   providerNamespace String        @default("")
+  isGenre           Boolean       @default(false)
+  // Position in the provider's genre list (0 = the provider's main genre); null for non-genre tags.
+  genreRank         Int?
   createdAt         DateTime      @default(now())
   updatedAt         DateTime      @updatedAt
   user              User          @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -148,6 +152,7 @@ model MediaItemTag {
   @@unique([userId, mediaItemId, tagId, source, providerNamespace])
   @@index([userId, mediaItemId])
   @@index([userId, tagId])
+  @@index([userId, isGenre])
 }
 
 model MediaAlias {
