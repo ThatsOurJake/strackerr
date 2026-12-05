@@ -1,4 +1,7 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import type { Response } from "express";
+import hbs from "hbs";
 import type { AppCacheService } from "../../infrastructure/cache/app-cache.service";
 import type { AuthenticatedUser } from "../../modules/auth/authenticated-user.interface";
 import type { StatsService } from "../../modules/stats/stats.service";
@@ -6,6 +9,15 @@ import type { TvRewatchService } from "../../modules/stats/tv-rewatch.service";
 import { StatsController } from "./stats.controller";
 
 const user: AuthenticatedUser = { userId: "user-2", username: "tester", isAdmin: false };
+
+const renderStats = (model: unknown): string => {
+  const handlebars = hbs.create();
+  handlebars.registerHelper("eq", (left: unknown, right: unknown) => left === right);
+  handlebars.registerPartial("empty_stats", "");
+  return handlebars.handlebars.compile(
+    readFileSync(join(__dirname, "../../../views/pages/stats.hbs"), "utf8"),
+  )(model);
+};
 
 describe("StatsController", () => {
   let statsService: {
@@ -15,6 +27,8 @@ describe("StatsController", () => {
     activityChart: jest.Mock;
     topItems: jest.Mock;
     averageSessionDurationByType: jest.Mock;
+    genreBreakdown: jest.Mock;
+    resolvePreviousDateRange: jest.Mock;
     thisWeekPriorYearsInsight: jest.Mock;
     thisWeekAcrossYears: jest.Mock;
     formatRangeLabel: jest.Mock;
@@ -33,6 +47,8 @@ describe("StatsController", () => {
       activityChart: jest.fn(),
       topItems: jest.fn(),
       averageSessionDurationByType: jest.fn(),
+      genreBreakdown: jest.fn().mockResolvedValue([]),
+      resolvePreviousDateRange: jest.fn().mockReturnValue(null),
       thisWeekPriorYearsInsight: jest.fn(),
       thisWeekAcrossYears: jest.fn(),
       formatRangeLabel: jest.fn().mockReturnValue("17 Aug 2026 - 23 Aug 2026"),
@@ -115,6 +131,8 @@ describe("StatsController", () => {
     expect(statsService.topItems).toHaveBeenCalledWith("user-2", range);
     expect(findRewatches).toHaveBeenCalledWith("user-2", range);
     expect(statsService.averageSessionDurationByType).toHaveBeenCalledWith("user-2", range);
+    expect(statsService.resolvePreviousDateRange).toHaveBeenCalledWith("this-week", range);
+    expect(statsService.genreBreakdown).toHaveBeenCalledWith("user-2", range, null);
     expect(statsService.thisWeekPriorYearsInsight).toHaveBeenCalledWith("user-2");
     expect(response.render).toHaveBeenCalledWith(
       "stats",
@@ -169,7 +187,7 @@ describe("StatsController", () => {
 
   it("renders a user-scoped cache hit without aggregating", async () => {
     statsService.isValidPeriod.mockReturnValue(true);
-    cacheGet.mockResolvedValue({ period: "last-week", hasActivity: false });
+    cacheGet.mockResolvedValue({ period: "last-week", hasActivity: false, genreLegend: [], genreRows: [] });
 
     await controller.stats("last-week", user, response as unknown as Response);
 
@@ -177,8 +195,104 @@ describe("StatsController", () => {
       title: "Stats",
       period: "last-week",
       hasActivity: false,
+      genreLegend: [],
+      genreRows: [],
     });
     expect(statsService.totalTimeByType).not.toHaveBeenCalled();
+    expect(statsService.genreBreakdown).not.toHaveBeenCalled();
+  });
+
+  it("refreshes legacy caches and renders top genres split by type with period changes", async () => {
+    const range = { from: new Date(2026, 6, 21), to: new Date(2026, 7, 19, 23, 59, 59, 999) };
+    const previousRange = { from: new Date(2026, 5, 21), to: new Date(2026, 6, 20, 23, 59, 59, 999) };
+    statsService.isValidPeriod.mockReturnValue(true);
+    statsService.resolveDateRange.mockReturnValue(range);
+    statsService.resolvePreviousDateRange.mockReturnValue(previousRange);
+    statsService.totalTimeByType.mockResolvedValue({ MOVIE: 120 });
+    statsService.activityChart.mockResolvedValue({ labels: [], values: [], series: [] });
+    statsService.topItems.mockResolvedValue([]);
+    statsService.averageSessionDurationByType.mockResolvedValue([]);
+    statsService.genreBreakdown.mockResolvedValue([
+      {
+        name: "Drama", minutes: 240, items: 3, previousMinutes: 60,
+        byType: [{ type: "MOVIE", minutes: 60 }, { type: "TV_SHOW", minutes: 180 }],
+      },
+      { name: "Horror", minutes: 120, items: 1, previousMinutes: 180, byType: [{ type: "GAME", minutes: 120 }] },
+      { name: "Comedy", minutes: 60, items: 1, previousMinutes: 60, byType: [{ type: "MOVIE", minutes: 60 }] },
+      { name: "LGBTQ+", minutes: 60, items: 1, previousMinutes: 0, byType: [{ type: "TV_SHOW", minutes: 60 }] },
+    ]);
+    cacheGet.mockResolvedValue({ period: "last-30-days", hasActivity: true, genreType: "MOVIE", genreRows: [] });
+
+    await controller.stats("last-30-days", user, response as unknown as Response);
+
+    const model = response.render.mock.calls[0][1];
+    expect(statsService.genreBreakdown).toHaveBeenCalledWith("user-2", range, previousRange);
+    expect(model.genreRows[0]).toMatchObject({
+      name: "Drama",
+      duration: "4h",
+      itemCountLabel: "3 items",
+      typeSummary: "Movie 1h, TV show 3h",
+      segments: [
+        expect.objectContaining({ accent: "movie", widthPercent: 25 }),
+        expect.objectContaining({ accent: "tv", widthPercent: 75 }),
+      ],
+      change: { direction: "up", srLabel: "3h more than the previous 30 days" },
+    });
+    expect(model.genreRows.map((row: { change: { direction: string } }) => row.change.direction))
+      .toEqual(["up", "down", "same", "new"]);
+    expect(model.genreLegend.map((type: { label: string }) => type.label)).toEqual(["Movie", "TV show", "Game"]);
+    expect(model.periods[0].url).toBe("/stats?period=this-week");
+    expect(cacheSet).toHaveBeenCalledWith(
+      "stats:user-2:last-30-days",
+      expect.objectContaining({ genreRows: model.genreRows }),
+      900,
+      "user-2",
+    );
+    const html = renderStats(model);
+    expect(html).toContain("Top genres");
+    expect(html).toContain("Changes compare with the previous 30 days.");
+    expect(html).not.toContain("Genre media type");
+    expect(html.match(/<li class="py-3">/g)).toHaveLength(4);
+    expect(html).toContain('class="h-full bg-type-tv" style="width: 75%"');
+    expect(html).toContain("1h less than the previous 30 days");
+    expect(html).toContain("Genre times can overlap");
+  });
+
+  it("omits period changes for all time", async () => {
+    statsService.isValidPeriod.mockReturnValue(true);
+    statsService.resolveDateRange.mockReturnValue(null);
+    statsService.totalTimeByType.mockResolvedValue({ MOVIE: 120 });
+    statsService.activityChart.mockResolvedValue({ labels: [], values: [], series: [] });
+    statsService.topItems.mockResolvedValue([]);
+    statsService.averageSessionDurationByType.mockResolvedValue([]);
+    statsService.genreBreakdown.mockResolvedValue([
+      { name: "Drama", minutes: 60, items: 1, previousMinutes: null, byType: [{ type: "MOVIE", minutes: 60 }] },
+    ]);
+    cacheGet.mockResolvedValue(null);
+
+    await controller.stats("all-time", user, response as unknown as Response);
+
+    const model = response.render.mock.calls[0][1];
+    expect(model.genreRows[0].change).toBeNull();
+    const html = renderStats(model);
+    expect(html).not.toContain("Changes compare with");
+    expect(html).not.toContain("trending-");
+  });
+
+  it("shows clear genre empty states for activity without genre metadata", async () => {
+    statsService.isValidPeriod.mockReturnValue(true);
+    statsService.resolveDateRange.mockReturnValue(null);
+    statsService.totalTimeByType.mockResolvedValue({ MOVIE: 120 });
+    statsService.activityChart.mockResolvedValue({ labels: [], values: [], series: [] });
+    statsService.topItems.mockResolvedValue([]);
+    statsService.averageSessionDurationByType.mockResolvedValue([]);
+    cacheGet.mockResolvedValue(null);
+
+    await controller.stats("all-time", user, response as unknown as Response);
+
+    const html = renderStats(response.render.mock.calls[0][1]);
+    expect(html).toContain("No genre data in this period yet.");
+    expect(html).not.toContain('class="group/genres"');
   });
 
   it("renders the past-years deep-dive view with user-scoped cache keying", async () => {

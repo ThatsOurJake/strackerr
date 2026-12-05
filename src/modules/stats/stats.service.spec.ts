@@ -1,15 +1,21 @@
 import { MediaType } from "@prisma/client";
+import type { PrismaService } from "../../infrastructure/database/prisma.service";
 import { createActivityEntry } from "../../test-utils/activity-entry.factory";
 import type { ActivityService } from "../activity/activity.service";
 import { DateRange, StatsPeriodSlug, StatsService } from "./stats.service";
 
 describe("StatsService", () => {
   let findByUser: jest.Mock;
+  let tagFindMany: jest.Mock;
   let service: StatsService;
 
   beforeEach(() => {
     findByUser = jest.fn().mockResolvedValue([]);
-    service = new StatsService({ findByUser } as unknown as ActivityService);
+    tagFindMany = jest.fn().mockResolvedValue([]);
+    service = new StatsService(
+      { findByUser } as unknown as ActivityService,
+      { mediaItemTag: { findMany: tagFindMany } } as unknown as PrismaService,
+    );
   });
 
   describe("resolveDateRange", () => {
@@ -116,6 +122,156 @@ describe("StatsService", () => {
     expect(items[1]).toMatchObject({
       totalMinutes: 80,
       mediaItem: { id: "movie-1" },
+    });
+  });
+
+  describe("genreBreakdown", () => {
+    it("ranks genres across media types, splits time by type and rolls episodes up to shows", async () => {
+      const range = { from: new Date(2026, 11, 1), to: new Date(2026, 11, 5) };
+      findByUser.mockResolvedValue([
+        ...[40, 50, 30].map((duration, index) =>
+          createActivityEntry(`episode-${index}`, MediaType.TV_EPISODE, {
+            duration,
+            parentId: "show",
+            parentTitle: "The Show",
+          }),
+        ),
+        createActivityEntry("movie", MediaType.MOVIE, { mediaItemId: "movie", duration: 90 }),
+        createActivityEntry("other-movie", MediaType.MOVIE, { mediaItemId: "other-movie", duration: 10 }),
+        createActivityEntry("game", MediaType.GAME, { mediaItemId: "game", duration: 60 }),
+        createActivityEntry("no-duration", MediaType.MOVIE, { mediaItemId: "no-duration", duration: null }),
+        createActivityEntry("untagged", MediaType.MOVIE, { mediaItemId: "untagged", duration: 500 }),
+      ]);
+      tagFindMany.mockResolvedValue([
+        { mediaItemId: "show", isGenre: true, genreRank: 0, mediaItem: { type: MediaType.TV_SHOW, mainGenre: null }, tag: { displayName: "Drama" } },
+        { mediaItemId: "show", isGenre: true, genreRank: 1, mediaItem: { type: MediaType.TV_SHOW, mainGenre: null }, tag: { displayName: "Science Fiction" } },
+        { mediaItemId: "show", isGenre: false, genreRank: null, mediaItem: { type: MediaType.TV_SHOW, mainGenre: null }, tag: { displayName: "lgbt" } },
+        { mediaItemId: "movie", isGenre: true, genreRank: 0, mediaItem: { type: MediaType.MOVIE, mainGenre: null }, tag: { displayName: "Drama" } },
+        { mediaItemId: "movie", isGenre: true, genreRank: 1, mediaItem: { type: MediaType.MOVIE, mainGenre: null }, tag: { displayName: "Sci-Fi" } },
+        { mediaItemId: "other-movie", isGenre: true, genreRank: 0, mediaItem: { type: MediaType.MOVIE, mainGenre: "Sci-Fi" }, tag: { displayName: "Drama" } },
+        { mediaItemId: "other-movie", isGenre: true, genreRank: 1, mediaItem: { type: MediaType.MOVIE, mainGenre: "Sci-Fi" }, tag: { displayName: "Sci-Fi" } },
+        { mediaItemId: "game", isGenre: true, genreRank: 0, mediaItem: { type: MediaType.GAME, mainGenre: "Adventure" }, tag: { displayName: "Role-playing (RPG)" } },
+        { mediaItemId: "game", isGenre: true, genreRank: 1, mediaItem: { type: MediaType.GAME, mainGenre: "Adventure" }, tag: { displayName: "Adventure" } },
+        { mediaItemId: "no-duration", isGenre: true, genreRank: 0, mediaItem: { type: MediaType.MOVIE, mainGenre: null }, tag: { displayName: "Horror" } },
+      ]);
+
+      const breakdown = await service.genreBreakdown("user-2", range);
+
+      expect(breakdown).toEqual([
+        {
+          name: "Drama", minutes: 220, items: 3, previousMinutes: null,
+          byType: [{ type: MediaType.TV_SHOW, minutes: 120 }, { type: MediaType.MOVIE, minutes: 100 }],
+        },
+        {
+          name: "Sci-Fi", minutes: 220, items: 3, previousMinutes: null,
+          byType: [{ type: MediaType.TV_SHOW, minutes: 120 }, { type: MediaType.MOVIE, minutes: 100 }],
+        },
+        {
+          name: "LGBTQ+", minutes: 120, items: 1, previousMinutes: null,
+          byType: [{ type: MediaType.TV_SHOW, minutes: 120 }],
+        },
+        {
+          name: "Adventure", minutes: 60, items: 1, previousMinutes: null,
+          byType: [{ type: MediaType.GAME, minutes: 60 }],
+        },
+        {
+          name: "RPG", minutes: 60, items: 1, previousMinutes: null,
+          byType: [{ type: MediaType.GAME, minutes: 60 }],
+        },
+      ]);
+      expect(findByUser).toHaveBeenCalledTimes(1);
+      expect(findByUser).toHaveBeenCalledWith("user-2", {
+        dateFrom: range.from,
+        dateTo: range.to,
+        excludeStatsExcluded: true,
+      });
+      expect(tagFindMany).toHaveBeenCalledWith(expect.objectContaining({
+        where: {
+          userId: "user-2",
+          mediaItemId: { in: ["show", "movie", "other-movie", "game", "no-duration", "untagged"] },
+          source: "PROVIDER",
+        },
+      }));
+    });
+
+    it("compares top genres with the previous period", async () => {
+      const range = { from: new Date(2026, 11, 1), to: new Date(2026, 11, 5) };
+      const previousRange = { from: new Date(2026, 10, 24), to: new Date(2026, 10, 28) };
+      findByUser
+        .mockResolvedValueOnce([
+          createActivityEntry("drama", MediaType.MOVIE, { mediaItemId: "drama", duration: 90 }),
+          createActivityEntry("horror", MediaType.MOVIE, { mediaItemId: "horror", duration: 30 }),
+          createActivityEntry("comedy", MediaType.MOVIE, { mediaItemId: "comedy", duration: 20 }),
+        ])
+        .mockResolvedValueOnce([
+          createActivityEntry("old-drama", MediaType.MOVIE, { mediaItemId: "drama", duration: 30 }),
+          createActivityEntry("old-horror", MediaType.MOVIE, { mediaItemId: "horror", duration: 100 }),
+          createActivityEntry("old-comedy", MediaType.MOVIE, { mediaItemId: "comedy", duration: 20 }),
+          createActivityEntry("western", MediaType.MOVIE, { mediaItemId: "western", duration: 500 }),
+        ]);
+      tagFindMany.mockResolvedValue(["drama", "horror", "comedy", "western"].map((id) => ({
+        mediaItemId: id,
+        isGenre: true,
+        genreRank: 0,
+        mediaItem: { type: MediaType.MOVIE, mainGenre: null },
+        tag: { displayName: id[0].toUpperCase() + id.slice(1) },
+      })));
+
+      const breakdown = await service.genreBreakdown("user-2", range, previousRange);
+
+      expect(breakdown.map(({ name, minutes, previousMinutes }) => ({ name, minutes, previousMinutes }))).toEqual([
+        { name: "Drama", minutes: 90, previousMinutes: 30 },
+        { name: "Horror", minutes: 30, previousMinutes: 100 },
+        { name: "Comedy", minutes: 20, previousMinutes: 20 },
+      ]);
+      expect(findByUser).toHaveBeenCalledWith("user-2", {
+        dateFrom: previousRange.from,
+        dateTo: previousRange.to,
+        excludeStatsExcluded: true,
+      });
+    });
+
+    it("discards all but the top five combined genres", async () => {
+      const names = ["Action", "Comedy", "Drama", "Horror", "Romance", "Thriller"];
+      findByUser.mockResolvedValue(names.map((name, index) =>
+        createActivityEntry(name, MediaType.MOVIE, { mediaItemId: name, duration: index + 1 }),
+      ));
+      tagFindMany.mockResolvedValue(names.map((name) => ({
+        mediaItemId: name,
+        isGenre: true,
+        genreRank: 0,
+        mediaItem: { type: MediaType.MOVIE, mainGenre: null },
+        tag: { displayName: name },
+      })));
+
+      const breakdown = await service.genreBreakdown("user-2", null);
+
+      expect(breakdown.map((genre) => genre.name)).toEqual([...names].reverse().slice(0, 5));
+    });
+
+    it("returns empty rankings without querying tags when the period has no activity", async () => {
+      await expect(service.genreBreakdown("user-2", null)).resolves.toEqual([]);
+      expect(tagFindMany).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("resolvePreviousDateRange", () => {
+    const now = new Date(2026, 7, 19, 12, 30);
+    const cases: Array<{ slug: StatsPeriodSlug; from: Date; to: Date }> = [
+      { slug: "this-week", from: new Date(2026, 7, 10), to: new Date(2026, 7, 12, 23, 59, 59, 999) },
+      { slug: "last-week", from: new Date(2026, 7, 3), to: new Date(2026, 7, 9, 23, 59, 59, 999) },
+      { slug: "last-30-days", from: new Date(2026, 5, 21), to: new Date(2026, 6, 20, 23, 59, 59, 999) },
+      { slug: "last-3-months", from: new Date(2026, 1, 19), to: new Date(2026, 4, 18, 23, 59, 59, 999) },
+      { slug: "this-year", from: new Date(2025, 0, 1), to: new Date(2025, 7, 19, 23, 59, 59, 999) },
+      { slug: "last-year", from: new Date(2024, 0, 1), to: new Date(2024, 11, 31, 23, 59, 59, 999) },
+    ];
+
+    it.each(cases)("resolves the period before $slug without overlapping it", ({ slug, from, to }) => {
+      expect(service.resolvePreviousDateRange(slug, service.resolveDateRange(slug, now))).toEqual({ from, to });
+    });
+
+    it("has no previous period for all time", () => {
+      expect(service.resolvePreviousDateRange("all-time", null)).toBeNull();
     });
   });
 

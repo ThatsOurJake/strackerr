@@ -1,9 +1,16 @@
 import { Injectable } from "@nestjs/common";
 import { MediaType } from "@prisma/client";
+import { PrismaService } from "../../infrastructure/database/prisma.service";
 import {
   ActivityEntryWithMedia,
   ActivityService,
 } from "../activity/activity.service";
+import { findItemGenres } from "./item-genres.query";
+import {
+  calculateGenresByType,
+  type GenreWithTypeSplit,
+  rollUpItem,
+} from "./wrapped.calculations";
 
 export const STATS_PERIODS = [
   { slug: "this-week", label: "This week" },
@@ -40,6 +47,10 @@ export interface TopItem {
   mediaItem: ActivityEntryWithMedia["mediaItem"];
   totalMinutes: number;
 }
+
+export const STATS_GENRE_TYPES = [
+  MediaType.MOVIE, MediaType.TV_SHOW, MediaType.GAME, MediaType.BOARD_GAME, MediaType.MUSIC_TRACK,
+] as const;
 
 export interface NostalgiaTypeBreakdownSlice {
   key: ActivityChartSeries["key"];
@@ -96,7 +107,10 @@ export interface WeeklyNostalgiaDeepDive {
 
 @Injectable()
 export class StatsService {
-  constructor(private readonly activityService: ActivityService) { }
+  constructor(
+    private readonly activityService: ActivityService,
+    private readonly prisma: PrismaService,
+  ) { }
 
   isValidPeriod(period: string): period is StatsPeriodSlug {
     return STATS_PERIODS.some(({ slug }) => slug === period);
@@ -199,6 +213,46 @@ export class StatsService {
         averageMinutes: Math.round(value.totalMinutes / value.sessionCount),
       }))
       .sort((left, right) => right.averageMinutes - left.averageMinutes);
+  }
+
+  async genreBreakdown(
+    userId: string,
+    range: DateRange | null,
+    previousRange: DateRange | null = null,
+  ): Promise<GenreWithTypeSplit[]> {
+    const [entries, previousEntries] = await Promise.all([
+      this.findEntries(userId, range),
+      previousRange ? this.findEntries(userId, previousRange) : Promise.resolve(null),
+    ]);
+    if (entries.length === 0) {
+      return [];
+    }
+    const itemIds = [...new Set([...entries, ...(previousEntries ?? [])].map((entry) => rollUpItem(entry).id))];
+    const itemGenres = await findItemGenres(this.prisma, userId, itemIds);
+    return calculateGenresByType(entries, previousEntries, itemGenres);
+  }
+
+  // The equivalent earlier window: to-date periods compare with the same point in the previous period.
+  resolvePreviousDateRange(slug: StatsPeriodSlug, range: DateRange | null): DateRange | null {
+    if (range === null || slug === "all-time") {
+      return null;
+    }
+    const shift = (date: Date): Date => {
+      const shifted = new Date(date);
+      if (slug === "this-week" || slug === "last-week") {
+        shifted.setDate(shifted.getDate() - 7);
+      } else if (slug === "last-30-days") {
+        shifted.setDate(shifted.getDate() - 30);
+      } else if (slug === "last-3-months" || slug === "last-6-months") {
+        shifted.setMonth(shifted.getMonth() - (slug === "last-3-months" ? 3 : 6));
+      } else {
+        shifted.setFullYear(shifted.getFullYear() - 1);
+      }
+      return shifted;
+    };
+    const beforeCurrent = new Date(range.from.getTime() - 1);
+    const shiftedTo = shift(range.to);
+    return { from: shift(range.from), to: shiftedTo < beforeCurrent ? shiftedTo : beforeCurrent };
   }
 
   formatRangeLabel(range: DateRange | null): string {

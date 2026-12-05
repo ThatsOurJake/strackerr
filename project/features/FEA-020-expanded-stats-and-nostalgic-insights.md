@@ -7,6 +7,14 @@ The stats page explains the active reporting window more clearly and adds memora
 - Show a readable date range for the currently selected stats period.
 - Add a stable "This week in prior years" insight for the This week tab that reuses the same result for the whole current week.
 - Add supplemental stats that deepen interpretation of the selected period, starting with average session duration by media type.
+- Show the top five genres (main genres and subgenres combined) across all media for the
+  selected period, with logged time, unique item counts, and shared genre icons. Each
+  genre's bar is split by media type colour (with a text equivalent for screen readers),
+  and a chip shows the change in time versus the equivalent previous period (up, down,
+  same, or new); All time shows no change. No selector or page reload is needed.
+  TV episodes count under their parent show; rewatches add time, not unique items.
+  Classification respects main-genre overrides and excludes stats-excluded logs.
+  Only items with genre metadata contribute; subgenre times overlap and are not additive.
 - Extend the stats page layout and view model to support additional insight cards and charts without making the page harder to scan.
 
 ## Dependencies

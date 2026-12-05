@@ -5,12 +5,69 @@ import { CacheKeys } from "../../infrastructure/cache/cache-keys";
 import type { AuthenticatedUser } from "../../modules/auth/authenticated-user.interface";
 import { CurrentUser } from "../../modules/auth/decorators/current-user.decorator";
 import { JwtAuthGuard } from "../../modules/auth/guards/jwt-auth.guard";
-import { STATS_PERIODS, StatsService } from "../../modules/stats/stats.service";
+import { genreIcon } from "../../modules/stats/genre-vocabulary";
+import {
+  STATS_GENRE_TYPES,
+  STATS_PERIODS,
+  type StatsPeriodSlug,
+  StatsService,
+} from "../../modules/stats/stats.service";
 import { TvRewatchService } from "../../modules/stats/tv-rewatch.service";
+import type { GenreWithTypeSplit } from "../../modules/stats/wrapped.calculations";
 import { formatDuration, mediaTypeDetails, toEntryViewModel } from "../activity-view-model";
 import { buildWeeklyNostalgiaCard, buildYearTypeBreakdownRows } from "./stats.controller.helpers";
 
 const DEFAULT_STATS_PERIOD = "this-week";
+
+const GENRE_COMPARISON_LABELS: Record<StatsPeriodSlug, string | null> = {
+  "this-week": "the same point last week",
+  "last-week": "the week before",
+  "last-30-days": "the previous 30 days",
+  "last-3-months": "the previous 3 months",
+  "last-6-months": "the previous 6 months",
+  "this-year": "the same point last year",
+  "last-year": "the year before",
+  "all-time": null,
+};
+
+const genreChange = (minutes: number, previousMinutes: number | null, comparisonLabel: string | null) => {
+  if (previousMinutes === null || comparisonLabel === null) {
+    return null;
+  }
+  if (previousMinutes === 0) {
+    return { direction: "new", icon: "sparkles", label: "New", srLabel: `New compared with ${comparisonLabel}` };
+  }
+  const difference = minutes - previousMinutes;
+  if (difference === 0) {
+    return { direction: "same", icon: "minus", label: "Same", srLabel: `Same as ${comparisonLabel}` };
+  }
+  const amount = formatDuration(Math.abs(difference));
+  return difference > 0
+    ? { direction: "up", icon: "trending-up", label: amount, srLabel: `${amount} more than ${comparisonLabel}` }
+    : { direction: "down", icon: "trending-down", label: amount, srLabel: `${amount} less than ${comparisonLabel}` };
+};
+
+const buildGenreRows = (genres: GenreWithTypeSplit[], comparisonLabel: string | null) => {
+  const maxMinutes = Math.max(0, ...genres.map((genre) => genre.minutes));
+  return genres.map((genre) => {
+    const splits = STATS_GENRE_TYPES.flatMap((type) => genre.byType.filter((split) => split.type === type));
+    return {
+      name: genre.name,
+      icon: genreIcon(genre.name),
+      duration: formatDuration(genre.minutes),
+      itemCountLabel: `${genre.items} ${genre.items === 1 ? "item" : "items"}`,
+      segments: splits.map((split) => ({
+        ...mediaTypeDetails(split.type),
+        duration: formatDuration(split.minutes),
+        widthPercent: maxMinutes > 0 ? Number(((split.minutes / maxMinutes) * 100).toFixed(2)) : 0,
+      })),
+      typeSummary: splits
+        .map((split) => `${mediaTypeDetails(split.type).label} ${formatDuration(split.minutes)}`)
+        .join(", "),
+      change: genreChange(genre.minutes, genre.previousMinutes, comparisonLabel),
+    };
+  });
+};
 
 @Controller("stats")
 @UseGuards(JwtAuthGuard)
@@ -34,12 +91,12 @@ export class StatsController {
 
     const cacheKey = CacheKeys.stats(user.userId, period);
     const cached = await this.cacheService.get<Record<string, unknown>>(cacheKey);
-    if (cached) {
+    if (cached && Array.isArray(cached.genreLegend)) {
       return response.render("stats", { title: "Stats", ...cached });
     }
 
     const range = this.statsService.resolveDateRange(period);
-    const [totals, chart, topItems, averageDurations, weeklyNostalgiaInsight, tvRewatches] = await Promise.all([
+    const [totals, chart, topItems, averageDurations, weeklyNostalgiaInsight, tvRewatches, genres] = await Promise.all([
       this.statsService.totalTimeByType(user.userId, range),
       this.statsService.activityChart(user.userId, period, range),
       this.statsService.topItems(user.userId, range),
@@ -48,6 +105,11 @@ export class StatsController {
         ? this.statsService.thisWeekPriorYearsInsight(user.userId)
         : Promise.resolve(null),
       this.tvRewatchService.findRewatches(user.userId, range),
+      this.statsService.genreBreakdown(
+        user.userId,
+        range,
+        this.statsService.resolvePreviousDateRange(period, range),
+      ),
     ]);
     const timeByType = Object.entries(totals).map(([type, minutes]) => ({
       ...mediaTypeDetails(type as Parameters<typeof mediaTypeDetails>[0]),
@@ -70,13 +132,22 @@ export class StatsController {
       subtitle: `${item.sessionCount} sessions`,
     }));
     const weeklyNostalgia = buildWeeklyNostalgiaCard(weeklyNostalgiaInsight);
+    const genreRows = buildGenreRows(genres, GENRE_COMPARISON_LABELS[period]);
+    const genreLegend = STATS_GENRE_TYPES
+      .filter((type) => genres.some((genre) => genre.byType.some((split) => split.type === type)))
+      .map((type) => mediaTypeDetails(type));
     const model = {
-      periods: STATS_PERIODS.map((item) => ({ ...item, active: item.slug === period })),
+      periods: STATS_PERIODS.map((item) => ({
+        ...item, active: item.slug === period, url: `/stats?period=${item.slug}`,
+      })),
       period,
       periodRangeLabel: this.statsService.formatRangeLabel(range),
       timeByType,
       averageSessionDurationByType,
       weeklyNostalgia,
+      genreRows,
+      genreLegend,
+      genreComparisonLabel: GENRE_COMPARISON_LABELS[period],
       tvRewatches: tvRewatches.map((show) => ({ ...show, detailUrl: `/items/${show.id}` })),
       chartJson: JSON.stringify(chartInHours),
       topItems: topItems.map((item) => ({

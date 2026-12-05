@@ -635,6 +635,40 @@ export const calculateSubgenres = (
   limit = 5,
 ): WrappedGenre[] => rankTallies(tallyGenres(entries, itemGenres, "subgenre"), limit);
 
+export interface GenreTypeMinutes {
+  type: MediaType;
+  minutes: number;
+}
+
+export interface GenreWithTypeSplit extends WrappedGenre {
+  byType: GenreTypeMinutes[];
+  // null when there is no previous period to compare against (e.g. all time).
+  previousMinutes: number | null;
+}
+
+// Top combined genres across every media type, split by type and compared with an earlier period.
+export const calculateGenresByType = (
+  entries: ActivityEntryWithMedia[],
+  previousEntries: ActivityEntryWithMedia[] | null,
+  itemGenres: WrappedItemGenreMap,
+  limit = 5,
+): GenreWithTypeSplit[] => {
+  const top = rankTallies(tallyGenres(entries, itemGenres, "any"), limit);
+  const types = [...new Set(entries.map((entry) => rollUpItem(entry).type))];
+  const tallyByType = types.map((type) => ({
+    type,
+    tallies: tallyGenres(entries.filter((entry) => rollUpItem(entry).type === type), itemGenres, "any"),
+  }));
+  const previous = previousEntries ? tallyGenres(previousEntries, itemGenres, "any") : null;
+  return top.map((genre) => ({
+    ...genre,
+    byType: tallyByType
+      .map(({ type, tallies }) => ({ type, minutes: tallies.get(genre.name)?.minutes ?? 0 }))
+      .filter(({ minutes }) => minutes > 0),
+    previousMinutes: previous ? previous.get(genre.name)?.minutes ?? 0 : null,
+  }));
+};
+
 // The genre that leads: the top main genre, unless the top subgenre had more time (ties go to the main genre).
 export const calculateLeadGenre = (
   entries: ActivityEntryWithMedia[],

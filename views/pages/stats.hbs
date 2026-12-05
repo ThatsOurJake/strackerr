@@ -11,7 +11,7 @@
   </div>
   <nav class="mt-6 flex gap-2 overflow-x-auto pb-2" aria-label="Stats period">
     {{#each periods}}
-    <a href="/stats?period={{slug}}"
+    <a href="{{url}}"
       class="shrink-0 rounded-full border px-3 py-1.5 font-heading text-xs font-semibold {{#if active}}border-text-primary bg-text-primary text-bg-base{{else}}border-border-subtle bg-bg-surface text-text-secondary hover:bg-bg-elevated{{/if}}">{{label}}</a>
     {{/each}}
   </nav>
@@ -109,6 +109,53 @@
       </div>
       {{else}}
       <p class="mt-3 text-sm text-text-secondary">No sessions in this period yet.</p>
+      {{/if}}
+    </article>
+  </section>
+
+  <section class="mt-12" aria-labelledby="genre-stats-heading">
+    <h2 id="genre-stats-heading" class="font-heading text-xl font-bold">Top genres</h2>
+    <p class="mt-2 text-xs text-text-secondary">Genres and subgenres ranked by logged time across all media, coloured
+      by type.{{#if genreComparisonLabel}} Changes compare with {{genreComparisonLabel}}.{{/if}} Only items with genre
+      metadata count. Genre times can overlap.</p>
+    <article class="mt-4 min-w-0 rounded-lg border border-border-subtle bg-bg-surface p-4">
+      {{#if genreRows.length}}
+      <ul class="flex flex-wrap gap-x-4 gap-y-1 text-xs text-text-secondary" aria-label="Media type colours">
+        {{#each genreLegend}}
+        <li class="inline-flex items-center gap-1.5"><span aria-hidden="true"
+            class="h-2.5 w-2.5 rounded-sm bg-type-{{accent}}"></span>{{label}}</li>
+        {{/each}}
+      </ul>
+      <ol class="mt-3 divide-y divide-border-subtle">
+        {{#each genreRows}}
+        <li class="py-3">
+          <div class="flex items-center justify-between gap-3">
+            <span class="flex min-w-0 items-center gap-2">
+              <i data-lucide="{{icon}}" aria-hidden="true" class="h-4 w-4 shrink-0 text-text-secondary"></i>
+              <span class="min-w-0 break-words font-heading text-sm font-semibold">{{name}}</span>
+            </span>
+            <span class="flex shrink-0 items-center gap-2 text-sm">
+              {{#if change}}
+              <span
+                class="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold {{#if (eq change.direction "up")}}bg-green-500/15 text-green-400{{else if (eq change.direction "down")}}bg-red-500/15 text-red-400{{else}}bg-bg-elevated text-text-secondary{{/if}}"><i
+                  data-lucide="{{change.icon}}" aria-hidden="true" class="h-3.5 w-3.5"></i><span
+                  aria-hidden="true">{{change.label}}</span><span class="sr-only">{{change.srLabel}}</span></span>
+              {{/if}}
+              <span class="text-text-secondary">{{duration}}</span>
+            </span>
+          </div>
+          <div class="mt-2 flex h-2.5 overflow-hidden rounded-full bg-bg-elevated" aria-hidden="true"
+            title="{{typeSummary}}">
+            {{#each segments}}
+            <span class="h-full bg-type-{{accent}}" style="width: {{widthPercent}}%"></span>
+            {{/each}}
+          </div>
+          <p class="mt-1.5 text-xs text-text-secondary">{{itemCountLabel}}<span class="sr-only">: {{typeSummary}}</span></p>
+        </li>
+        {{/each}}
+      </ol>
+      {{else}}
+      <p class="text-sm text-text-secondary">No genre data in this period yet.</p>
       {{/if}}
     </article>
   </section>

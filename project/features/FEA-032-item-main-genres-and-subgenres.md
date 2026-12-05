@@ -10,6 +10,9 @@ Every item has one main genre and a set of subgenres. The main genre defaults to
 - Edit screen: a Genres section to keep the provider's main genre or pick another, showing which provider tags each genre came from; the tag list is grouped into provider genres, provider keywords, and manual tags, with each provider tag's genre mapping.
 - Every canonical genre maps to a Lucide icon (fallback: tag), shown on item page genre pills, the edit screen, and Wrapped genre lists, "Also into" chips, and Genre of the year.
 - Wrapped: top main genres, an "Also into" list of top subgenres, and a lead genre (the top main genre unless the top subgenre had more time) that drives Genre of the year ("A very queer year") and taste badges.
+- Stats: rank the top five combined main genres and subgenres across all media for the
+  selected period, split by media type and compared with the previous period, using the
+  same item classification and vocabulary as Wrapped.
 
 ## Dependencies
 - FEA-031 provides provider genres, the shared vocabulary, and promoted keyword themes.
