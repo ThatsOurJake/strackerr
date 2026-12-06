@@ -39,6 +39,15 @@ const summaryFor = (
 };
 
 describe("wrapped view model", () => {
+  it("uses the summary's year to select the headline fun fact", () => {
+    const summary = summaryFor([createActivityEntry("g1", MediaType.GAME, { duration: 10080 })]);
+    const factFor2025 = buildWrappedViewModel({ ...summary, year: 2025 }).big.funFact;
+
+    expect(buildWrappedViewModel({ ...summary, year: 2025 }).big.funFact).toBe(factFor2025);
+    expect(buildWrappedViewModel({ ...summary, year: 2021 }).big.funFact)
+      .not.toBe(factFor2025);
+  });
+
   it("shows whole-show rewatch totals and links in the TV block", () => {
     const summary = summaryFor([
       createActivityEntry("e1", MediaType.TV_EPISODE, { parentTitle: "Andor", parentId: "andor" }),

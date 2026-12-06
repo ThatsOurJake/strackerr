@@ -1,6 +1,10 @@
 import { Injectable } from "@nestjs/common";
 import { PrismaService } from "../../infrastructure/database/prisma.service";
-import { type ActivityEntryWithMedia, ActivityService } from "../activity/activity.service";
+import {
+  type ActivityEntryWithMedia,
+  ActivityService,
+} from "../activity/activity.service";
+import { findItemGenres } from "./item-genres.query";
 import type { DateRange } from "./stats.service";
 import { TvRewatchService } from "./tv-rewatch.service";
 import {
@@ -8,12 +12,12 @@ import {
   calculateFirsts,
   calculateGenreOfYear,
   calculateGenres,
-  calculateSubgenres,
-  calculateTypeTastes,
   calculateMix,
   calculateRhythm,
+  calculateSubgenres,
   calculateTotals,
   calculateTypeHighlights,
+  calculateTypeTastes,
   calculateYearComparison,
   choosePersona,
   rankItems,
@@ -30,11 +34,10 @@ import {
   WrappedRhythm,
   WrappedSeriesKey,
   WrappedTotals,
-  WrappedTypeTaste,
   WrappedTypeHighlights,
+  WrappedTypeTaste,
   WrappedYearComparison,
 } from "./wrapped.calculations";
-import { findItemGenres } from "./item-genres.query";
 
 export const WRAPPED_RELEASE_MONTH = 11;
 
@@ -108,35 +111,64 @@ export class WrappedService {
   }
 
   // One lightweight query powers both the "Your Wraps" year cards and year availability checks.
-  async yearOverviews(userId: string, now = new Date()): Promise<WrappedYearOverview[]> {
+  async yearOverviews(
+    userId: string,
+    now = new Date(),
+  ): Promise<WrappedYearOverview[]> {
     const rows = await this.prisma.logEntry.findMany({
       where: { userId, excludeFromStats: false, loggedAt: { lte: now } },
-      select: { loggedAt: true, duration: true, mediaItem: { select: { type: true } } },
+      select: {
+        loggedAt: true,
+        duration: true,
+        mediaItem: { select: { type: true } },
+      },
     });
     const currentYear = now.getFullYear();
-    const years = new Map<number, { minutes: number; sessions: number; seriesMinutes: Map<WrappedSeriesKey, number> }>();
+    const years = new Map<
+      number,
+      {
+        minutes: number;
+        sessions: number;
+        seriesMinutes: Map<WrappedSeriesKey, number>;
+      }
+    >();
     for (const row of rows) {
       const year = row.loggedAt.getFullYear();
-      const current = years.get(year) ?? { minutes: 0, sessions: 0, seriesMinutes: new Map() };
+      const current = years.get(year) ?? {
+        minutes: 0,
+        sessions: 0,
+        seriesMinutes: new Map(),
+      };
       const series = seriesKeyForType(row.mediaItem.type);
       current.minutes += row.duration ?? 0;
       current.sessions += 1;
-      current.seriesMinutes.set(series, (current.seriesMinutes.get(series) ?? 0) + (row.duration ?? 0));
+      current.seriesMinutes.set(
+        series,
+        (current.seriesMinutes.get(series) ?? 0) + (row.duration ?? 0),
+      );
       years.set(year, current);
     }
 
     return [...years.entries()]
-      .filter(([year]) => year < currentYear || (year === currentYear && WrappedService.isWrappedSeason(now)))
+      .filter(
+        ([year]) =>
+          year < currentYear ||
+          (year === currentYear && WrappedService.isWrappedSeason(now)),
+      )
       .sort(([left], [right]) => right - left)
       .map(([year, totals]) => ({
         year,
         isYearToDate: year === currentYear,
         minutes: totals.minutes,
         sessions: totals.sessions,
-        topSeries: WRAPPED_SERIES
-          .filter((series) => totals.seriesMinutes.has(series.key))
-          .sort((left, right) =>
-            (totals.seriesMinutes.get(right.key) ?? 0) - (totals.seriesMinutes.get(left.key) ?? 0))[0]?.key ?? null,
+        topSeries:
+          WRAPPED_SERIES.filter((series) =>
+            totals.seriesMinutes.has(series.key),
+          ).sort(
+            (left, right) =>
+              (totals.seriesMinutes.get(right.key) ?? 0) -
+              (totals.seriesMinutes.get(left.key) ?? 0),
+          )[0]?.key ?? null,
       }));
   }
 
@@ -171,7 +203,9 @@ export class WrappedService {
     const previousRange = WrappedService.previousYearRange(year, now);
     // Full history (including stats-excluded backfills, which only count as "seen before") powers firsts,
     // the year-over-year comparison, and the persona chain in a single query.
-    const history = await this.activityService.findByUser(userId, { dateTo: range.to });
+    const history = await this.activityService.findByUser(userId, {
+      dateTo: range.to,
+    });
     const statsHistory = history.filter((entry) => !entry.excludeFromStats);
     const inRange = (entry: ActivityEntryWithMedia, window: DateRange) =>
       entry.loggedAt >= window.from && entry.loggedAt <= window.to;
@@ -181,14 +215,22 @@ export class WrappedService {
       return null;
     }
 
-    const previousEntries = statsHistory.filter((entry) => inRange(entry, previousRange));
+    const previousEntries = statsHistory.filter((entry) =>
+      inRange(entry, previousRange),
+    );
     const previouslyLoggedItemIds = new Set(
-      history.filter((entry) => entry.loggedAt < range.from).map((entry) => rollUpItem(entry).id),
+      history
+        .filter((entry) => entry.loggedAt < range.from)
+        .map((entry) => rollUpItem(entry).id),
     );
     const highlights = calculateTypeHighlights(entries);
     const [itemGenres, tvRewatches] = await Promise.all([
-      findItemGenres(this.prisma, userId, [...new Set(entries.map((entry) => rollUpItem(entry).id))]),
-      highlights.tv ? this.tvRewatchService.findRewatches(userId, range) : Promise.resolve([]),
+      findItemGenres(this.prisma, userId, [
+        ...new Set(entries.map((entry) => rollUpItem(entry).id)),
+      ]),
+      highlights.tv
+        ? this.tvRewatchService.findRewatches(userId, range)
+        : Promise.resolve([]),
     ]);
     if (highlights.tv) {
       highlights.tv.rewatches = tvRewatches;
@@ -236,9 +278,13 @@ export class WrappedService {
       const statsEntries = yearEntries.filter(
         (entry) => !entry.excludeFromStats && entry.loggedAt <= range.to,
       );
-      persona = statsEntries.length > 0
-        ? choosePersona(buildPersonaInput(statsEntries, seenItemIds), previousKey)
-        : null;
+      persona =
+        statsEntries.length > 0
+          ? choosePersona(
+            buildPersonaInput(statsEntries, seenItemIds),
+            previousKey,
+          )
+          : null;
       previousKey = persona?.key ?? null;
       for (const entry of yearEntries) {
         seenItemIds.add(rollUpItem(entry).id);
