@@ -13,6 +13,7 @@ import {
   Res,
   UseGuards,
 } from "@nestjs/common";
+import { MediaType } from "@prisma/client";
 import type { Response } from "express";
 import type { AuthenticatedUser } from "../../modules/auth/authenticated-user.interface";
 import { CurrentUser } from "../../modules/auth/decorators/current-user.decorator";
@@ -23,8 +24,11 @@ import {
   MERGE_METADATA_FIELDS,
   type MediaDetail,
   type MergeMetadataField,
+  type ShowPlayAssignment,
 } from "../../modules/collection/collection.service";
 import {
+  toAssignEpisodesViewModel,
+  toConvertToTvShowViewModel,
   toItemEditViewModel,
   toItemMergeViewModel,
   toMediaDetailViewModel,
@@ -61,6 +65,10 @@ interface ItemMergeBody {
   confirmTitle?: string;
   [key: string]: string | string[] | undefined;
 }
+
+type ItemAssignEpisodesBody = Record<string, string | string[] | undefined>;
+
+type AssignSelections = Record<string, { target: string; season: string; episode: string }>;
 
 @Controller("items")
 @UseGuards(JwtAuthGuard)
@@ -168,6 +176,7 @@ export class ItemController {
     @Query("error") error: string | undefined,
     @CurrentUser() user: AuthenticatedUser,
     @Res() response: Response,
+    @Query("identify") identify?: string,
   ) {
     const resolvedId = await this.resolveLiveItemId(user.userId, id);
     if (resolvedId !== id) {
@@ -193,9 +202,118 @@ export class ItemController {
 
     return response.render(view, {
       ...toMediaDetailViewModel(item),
+      autoIdentify: identify === "1" && item.isSkeleton,
       success,
       error,
     });
+  }
+
+  @Get(":id/convert")
+  async convert(
+    @Param("id") id: string,
+    @CurrentUser() user: AuthenticatedUser,
+    @Res() response: Response,
+  ) {
+    const itemId = await this.resolveLiveItemId(user.userId, id);
+    if (itemId !== id) {
+      return response.redirect(`/items/${itemId}/convert`);
+    }
+
+    const item = await this.collectionService.findDetail(user.userId, itemId);
+    if (item.type !== MediaType.MOVIE) {
+      return response.redirect(
+        `/items/${item.id}?error=${encodeURIComponent("Only movies can be converted to TV shows")}`,
+      );
+    }
+    return response.render("items/convert", {
+      ...toConvertToTvShowViewModel(item),
+      title: `Convert ${item.title}`,
+    });
+  }
+
+  @Post(":id/convert")
+  async confirmConvert(
+    @Param("id") id: string,
+    @CurrentUser() user: AuthenticatedUser,
+    @Res() response: Response,
+  ) {
+    const itemId = await this.resolveLiveItemId(user.userId, id);
+    try {
+      const result = await this.collectionService.convertMovieToTvShowForUser(
+        user.userId,
+        itemId,
+      );
+      const plays = `${result.playCount} ${result.playCount === 1 ? "play" : "plays"}`;
+      const message = result.playCount > 0
+        ? `Converted ${result.title} to a TV show. Identify it, then assign its ${plays} to episodes.`
+        : `Converted ${result.title} to a TV show. Identify it to load its episodes.`;
+      return response.redirect(
+        `/items/${result.itemId}?identify=1&success=${encodeURIComponent(message)}`,
+      );
+    } catch (error) {
+      if (error instanceof BadRequestException) {
+        return response.redirect(
+          `/items/${itemId}?error=${encodeURIComponent(this.messageFromException(error))}`,
+        );
+      }
+      throw error;
+    }
+  }
+
+  @Get(":id/assign-episodes")
+  async assignEpisodes(
+    @Param("id") id: string,
+    @CurrentUser() user: AuthenticatedUser,
+    @Res() response: Response,
+  ) {
+    const itemId = await this.resolveLiveItemId(user.userId, id);
+    if (itemId !== id) {
+      return response.redirect(`/items/${itemId}/assign-episodes`);
+    }
+
+    return this.renderAssignEpisodesPage(user.userId, itemId, response);
+  }
+
+  @Post(":id/assign-episodes")
+  async confirmAssignEpisodes(
+    @Param("id") id: string,
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() body: ItemAssignEpisodesBody,
+    @Res() response: Response,
+  ) {
+    const itemId = await this.resolveLiveItemId(user.userId, id);
+    const selections = this.parseAssignSelections(body);
+    try {
+      const assignments = this.toPlayAssignments(selections);
+      if (assignments.length === 0) {
+        throw new BadRequestException("Choose an episode for at least one play.");
+      }
+      const result = await this.collectionService.assignShowPlaysForUser(
+        user.userId,
+        itemId,
+        assignments,
+      );
+      const assigned = `${result.assigned} ${result.assigned === 1 ? "play" : "plays"}`;
+      const message = result.remaining > 0
+        ? `Assigned ${assigned} to episodes. ${result.remaining} still need an episode.`
+        : `Assigned ${assigned} to episodes.`;
+      return response.redirect(`/items/${itemId}?success=${encodeURIComponent(message)}`);
+    } catch (error) {
+      if (
+        error instanceof BadRequestException ||
+        error instanceof ConflictException ||
+        error instanceof ForbiddenException
+      ) {
+        return this.renderAssignEpisodesPage(
+          user.userId,
+          itemId,
+          response,
+          { error: this.messageFromException(error), selections },
+          error.getStatus(),
+        );
+      }
+      throw error;
+    }
   }
 
   @Get(":id/edit")
@@ -338,6 +456,68 @@ export class ItemController {
       }),
       title: `Merge ${source.title}`,
     });
+  }
+
+  private async renderAssignEpisodesPage(
+    userId: string,
+    itemId: string,
+    response: Response,
+    options: { error?: string; selections?: AssignSelections } = {},
+    status?: number,
+  ) {
+    const item = await this.collectionService.findDetail(userId, itemId);
+    if (item.type !== MediaType.TV_SHOW) {
+      return response.redirect(
+        `/items/${item.id}?error=${encodeURIComponent("Only TV shows have episodes to assign plays to")}`,
+      );
+    }
+
+    const renderer = status ? response.status(status) : response;
+    return renderer.render("items/assign-episodes", {
+      ...toAssignEpisodesViewModel(item, options),
+      title: `Assign plays for ${item.title}`,
+    });
+  }
+
+  /** Rows are posted as `target_<logEntryId>` plus optional `season_<id>` / `episode_<id>` for manual entry. */
+  private parseAssignSelections(body: ItemAssignEpisodesBody): AssignSelections {
+    const selections: AssignSelections = {};
+    const single = (value: string | string[] | undefined) =>
+      (Array.isArray(value) ? value[0] : value)?.trim() ?? "";
+    for (const [key, value] of Object.entries(body)) {
+      const logEntryId = key.startsWith("target_") ? key.slice("target_".length) : "";
+      if (!logEntryId) {
+        continue;
+      }
+      selections[logEntryId] = {
+        target: single(value),
+        season: single(body[`season_${logEntryId}`]),
+        episode: single(body[`episode_${logEntryId}`]),
+      };
+    }
+    return selections;
+  }
+
+  private toPlayAssignments(selections: AssignSelections): ShowPlayAssignment[] {
+    const assignments: ShowPlayAssignment[] = [];
+    for (const [logEntryId, selection] of Object.entries(selections)) {
+      if (!selection.target) {
+        continue;
+      }
+      if (selection.target !== "manual") {
+        assignments.push({ logEntryId, episodeId: selection.target });
+        continue;
+      }
+      if (!/^\d+$/.test(selection.season) || !/^\d+$/.test(selection.episode)) {
+        throw new BadRequestException("Enter a season and episode number for each manually assigned play.");
+      }
+      assignments.push({
+        logEntryId,
+        seasonNumber: Number(selection.season),
+        episodeNumber: Number(selection.episode),
+      });
+    }
+    return assignments;
   }
 
   private async resolveLiveItemId(

@@ -1,5 +1,14 @@
 <div class="mx-auto max-w-6xl">
   {{> collection_detail_header}}
+  {{#if assignEpisodesUrl}}
+  <p
+    class="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-type-tv/40 bg-type-tv/10 px-3 py-2 text-sm text-text-primary">
+    <span>{{unassignedPlayCount}} play(s) aren't linked to an episode.</span>
+    <a href="{{assignEpisodesUrl}}"
+      class="inline-flex items-center gap-2 rounded-lg bg-type-tv px-3 py-1.5 font-heading text-xs font-semibold text-black">
+      <i data-lucide="list-checks" class="h-4 w-4"></i>Assign to episodes</a>
+  </p>
+  {{/if}}
   <section class="grid grid-cols-2 gap-4 border-b border-border-subtle py-6 sm:grid-cols-3">
     <div>
       <div class="font-heading text-2xl font-extrabold">{{episodesWatched}}</div>

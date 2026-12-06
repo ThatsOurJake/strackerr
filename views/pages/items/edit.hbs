@@ -251,6 +251,20 @@
       </div>
     </section>
 
+    {{#if convertUrl}}
+    <section class="rounded-lg border border-border-subtle bg-bg-surface p-4" aria-labelledby="convert-item-heading">
+      <h2 id="convert-item-heading" class="font-heading text-lg font-bold text-text-primary">Convert to TV show</h2>
+      <p class="mt-1 text-sm text-text-secondary">Imported as a movie by mistake? Convert it to a TV show, identify it,
+        then assign its plays to episodes.</p>
+      <div class="mt-4">
+        <a href="{{convertUrl}}"
+          class="inline-flex items-center gap-2 rounded-lg border border-border-subtle bg-bg-elevated px-4 py-2 font-heading text-sm font-semibold text-text-primary hover:bg-bg-surface active:scale-[0.98]">
+          <i data-lucide="tv-2" class="h-4 w-4"></i>Convert to TV show
+        </a>
+      </div>
+    </section>
+    {{/if}}
+
     <section class="rounded-lg border border-border-subtle bg-bg-surface p-4" aria-labelledby="merge-item-heading">
       <h2 id="merge-item-heading" class="font-heading text-lg font-bold text-text-primary">Merge duplicate item</h2>
       <p class="mt-1 text-sm text-text-secondary">Consolidate this item's activity and identities into another item.

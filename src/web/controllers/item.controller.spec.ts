@@ -299,4 +299,58 @@ describe("ItemController", () => {
       "/collection?errorCode=ITEM_REMOVE_FAILED",
     );
   });
+  describe("movie to TV show conversion", () => {
+    it("converts and opens the identify panel on the converted show", async () => {
+      const convertMovieToTvShowForUser = jest.fn().mockResolvedValue({ itemId: "item-1", title: "Arrival", playCount: 2 });
+      controller = new ItemController({ resolveItemId, convertMovieToTvShowForUser } as unknown as CollectionService);
+
+      await controller.confirmConvert("item-1", user, response as unknown as Response);
+
+      expect(convertMovieToTvShowForUser).toHaveBeenCalledWith("user-7", "item-1");
+      const [url] = response.redirect.mock.calls[0];
+      expect(url).toMatch(/^\/items\/item-1\?identify=1&success=/);
+      expect(decodeURIComponent(url)).toContain("assign its 2 plays to episodes");
+    });
+
+    it("parses picked and typed episodes, skipping plays left unassigned", async () => {
+      const assignShowPlaysForUser = jest.fn().mockResolvedValue({ assigned: 2, remaining: 1 });
+      controller = new ItemController({ resolveItemId, assignShowPlaysForUser } as unknown as CollectionService);
+
+      await controller.confirmAssignEpisodes("item-1", user, {
+        _csrf: "token",
+        "target_log-1": "ep-1",
+        "target_log-2": "manual",
+        "season_log-2": "2",
+        "episode_log-2": "5",
+        "target_log-3": "",
+      }, response as unknown as Response);
+
+      expect(assignShowPlaysForUser).toHaveBeenCalledWith("user-7", "item-1", [
+        { logEntryId: "log-1", episodeId: "ep-1" },
+        { logEntryId: "log-2", seasonNumber: 2, episodeNumber: 5 },
+      ]);
+      expect(decodeURIComponent(response.redirect.mock.calls[0][0])).toContain(
+        "Assigned 2 plays to episodes. 1 still need an episode.",
+      );
+    });
+
+    it("re-renders the assign page with the user's choices when a typed episode is incomplete", async () => {
+      const assignShowPlaysForUser = jest.fn();
+      findDetail.mockResolvedValueOnce({ ...createDetail(), type: MediaType.TV_SHOW });
+      controller = new ItemController({ resolveItemId, findDetail, assignShowPlaysForUser } as unknown as CollectionService);
+
+      await controller.confirmAssignEpisodes("item-1", user, {
+        "target_log-1": "manual",
+        "season_log-1": "1",
+        "episode_log-1": "",
+      }, response as unknown as Response);
+
+      expect(assignShowPlaysForUser).not.toHaveBeenCalled();
+      expect(response.status).toHaveBeenCalledWith(400);
+      expect(response.render).toHaveBeenCalledWith("items/assign-episodes", expect.objectContaining({
+        error: "Enter a season and episode number for each manually assigned play.",
+        plays: [expect.objectContaining({ id: "log-1", manualSelected: true, seasonValue: "1" })],
+      }));
+    });
+  });
 });

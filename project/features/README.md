@@ -38,6 +38,7 @@ This folder defines the product-level features for STrackerr. Each feature file 
 | [FEA-030: Yearly Wrapped](./FEA-030-yearly-wrapped.md) | A December dashboard invite to a fun, scrollable year-in-review with per-type highlights, persona, streaks, genres, and year-over-year comparisons; every year reachable from a themed "Your Wraps" page linked from Stats | TICKET-087, TICKET-088, TICKET-089, TICKET-090 |
 | [FEA-031: Cross-Type Genres](./FEA-031-cross-type-genres.md) | Provider genres stored separately from keywords, mapped onto a shared vocabulary, powering Wrapped genres, taste badges, and a cross-media Genre of the year | TICKET-091, TICKET-092, TICKET-093 |
 | [FEA-032: Item Main Genres and Subgenres](./FEA-032-item-main-genres-and-subgenres.md) | Provider-ordered main genres with user override, subgenres from other genres and promoted tags, item page genre chips, a grouped edit screen, and Wrapped lead genres | TICKET-094, TICKET-095, TICKET-096 |
+| [FEA-033: Convert a Movie into a TV Show](./FEA-033-convert-movie-to-tv-show.md) | Convert a mis-imported movie into a TV show from the edit screen, identify it, then assign its plays to episodes using the episode runtime | TICKET-097, TICKET-098, TICKET-099 |
 
 ## Agent Workflow
 

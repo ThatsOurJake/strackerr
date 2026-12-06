@@ -34,14 +34,16 @@ describe("CollectionService", () => {
       updateMany: jest.Mock;
       delete: jest.Mock;
       deleteMany: jest.Mock;
+      create: jest.Mock;
     };
     mediaAlias: { deleteMany: jest.Mock; updateMany: jest.Mock; create: jest.Mock };
     mediaItemTag: { findMany: jest.Mock; deleteMany: jest.Mock; createMany: jest.Mock };
     tag: { findMany: jest.Mock; create: jest.Mock };
     mediaExternalAlias: { findMany: jest.Mock; deleteMany: jest.Mock; createMany: jest.Mock; updateMany: jest.Mock };
-    mediaExternalId: { findMany: jest.Mock; updateMany: jest.Mock };
+    mediaExternalId: { findMany: jest.Mock; updateMany: jest.Mock; deleteMany: jest.Mock };
     mediaItemMergeRedirect: { findFirst: jest.Mock; updateMany: jest.Mock; create: jest.Mock };
-    logEntry: { deleteMany: jest.Mock; updateMany: jest.Mock };
+    mediaItemMergeRedirectIdentity: { deleteMany: jest.Mock };
+    logEntry: { deleteMany: jest.Mock; updateMany: jest.Mock; count: jest.Mock };
   };
   let service: CollectionService;
   let emit: jest.Mock;
@@ -56,6 +58,7 @@ describe("CollectionService", () => {
         updateMany: jest.fn(),
         delete: jest.fn(),
         deleteMany: jest.fn(),
+        create: jest.fn(),
       },
       mediaAlias: {
         deleteMany: jest.fn(),
@@ -87,15 +90,20 @@ describe("CollectionService", () => {
       mediaExternalId: {
         findMany: jest.fn(),
         updateMany: jest.fn(),
+        deleteMany: jest.fn(),
       },
       mediaItemMergeRedirect: {
         findFirst: jest.fn(),
         updateMany: jest.fn(),
         create: jest.fn(),
       },
+      mediaItemMergeRedirectIdentity: {
+        deleteMany: jest.fn(),
+      },
       logEntry: {
         deleteMany: jest.fn(),
         updateMany: jest.fn(),
+        count: jest.fn(),
       },
     };
     prisma.$transaction.mockImplementation(
@@ -547,5 +555,136 @@ describe("CollectionService", () => {
     expect(prisma.mediaItem.delete).toHaveBeenCalledWith({ where: { id: "source-episode" } });
     expect(result.deletedMediaItemIds).toEqual(["source-show", "source-episode"]);
     expect(emit).toHaveBeenCalledWith("media.item.deleted", { mediaItemId: "source-episode" });
+  });
+  describe("converting a movie to a TV show", () => {
+    it("clears movie provider identity, keeps plays, and marks the show unidentified", async () => {
+      prisma.mediaItem.findFirst.mockResolvedValueOnce({ id: "movie-1", type: MediaType.MOVIE, title: "Lupin" });
+      prisma.logEntry.count.mockResolvedValueOnce(4);
+
+      const result = await service.convertMovieToTvShowForUser("user-2", "movie-1");
+
+      expect(prisma.mediaItem.findFirst).toHaveBeenCalledWith(expect.objectContaining({
+        where: { id: "movie-1", createdByUserId: "user-2" },
+      }));
+      expect(prisma.mediaExternalId.deleteMany).toHaveBeenCalledWith({
+        where: { mediaItemId: "movie-1", userId: "user-2" },
+      });
+      expect(prisma.mediaItemTag.deleteMany).toHaveBeenCalledWith({
+        where: { mediaItemId: "movie-1", userId: "user-2", source: "PROVIDER" },
+      });
+      expect(prisma.mediaItemMergeRedirectIdentity.deleteMany).toHaveBeenCalledWith({
+        where: { kind: "CANONICAL", redirect: { userId: "user-2", targetMediaItemId: "movie-1" } },
+      });
+      expect(prisma.mediaItem.update).toHaveBeenCalledWith({
+        where: { id: "movie-1" },
+        data: { type: MediaType.TV_SHOW, isSkeleton: true, duration: null, mainGenre: null },
+      });
+      expect(prisma.logEntry.updateMany).not.toHaveBeenCalled();
+      expect(prisma.logEntry.deleteMany).not.toHaveBeenCalled();
+      expect(emit).toHaveBeenCalledWith("log.entry.changed", { userId: "user-2" });
+      expect(result).toEqual({ itemId: "movie-1", title: "Lupin", playCount: 4 });
+    });
+
+    it("rejects items that are not movies or not owned", async () => {
+      prisma.mediaItem.findFirst.mockResolvedValueOnce({ id: "game-1", type: MediaType.GAME, title: "Hades" });
+      await expect(service.convertMovieToTvShowForUser("user-2", "game-1")).rejects.toThrow(BadRequestException);
+
+      prisma.mediaItem.findFirst.mockResolvedValueOnce(null);
+      await expect(service.convertMovieToTvShowForUser("user-2", "other")).rejects.toThrow(NotFoundException);
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("assigning show plays to episodes", () => {
+    const show = (overrides: Record<string, unknown> = {}) => ({
+      id: "show-1",
+      type: MediaType.TV_SHOW,
+      title: "Lupin",
+      logEntries: [{ id: "log-1" }, { id: "log-2" }, { id: "log-3" }],
+      episodes: [{ id: "ep-1", seasonNumber: 1, episodeNumber: 1, duration: 47 }],
+      ...overrides,
+    });
+
+    beforeEach(() => {
+      prisma.logEntry.updateMany.mockResolvedValue({ count: 1 });
+    });
+
+    it("moves plays onto picked or numbered episodes using the episode runtime", async () => {
+      prisma.mediaItem.findFirst.mockResolvedValueOnce(show());
+      prisma.mediaItem.create.mockResolvedValueOnce({ id: "ep-new", seasonNumber: 1, episodeNumber: 2, duration: null });
+
+      const result = await service.assignShowPlaysForUser("user-2", "show-1", [
+        { logEntryId: "log-1", episodeId: "ep-1" },
+        { logEntryId: "log-2", seasonNumber: 1, episodeNumber: 2 },
+      ]);
+
+      expect(prisma.logEntry.updateMany).toHaveBeenNthCalledWith(1, {
+        where: { id: "log-1", userId: "user-2", mediaItemId: "show-1" },
+        data: { mediaItemId: "ep-1", duration: 47 },
+      });
+      expect(prisma.mediaItem.create).toHaveBeenCalledWith(expect.objectContaining({
+        data: expect.objectContaining({
+          title: "Lupin S1E2",
+          type: MediaType.TV_EPISODE,
+          isSkeleton: true,
+          parentId: "show-1",
+          createdByUserId: "user-2",
+          seasonNumber: 1,
+          episodeNumber: 2,
+        }),
+      }));
+      // A skeleton episode has no runtime, so the play keeps its own duration.
+      expect(prisma.logEntry.updateMany).toHaveBeenNthCalledWith(2, {
+        where: { id: "log-2", userId: "user-2", mediaItemId: "show-1" },
+        data: { mediaItemId: "ep-new" },
+      });
+      expect(result).toEqual({ assigned: 2, remaining: 1 });
+    });
+
+    it("reuses an existing episode for a typed season and episode", async () => {
+      prisma.mediaItem.findFirst.mockResolvedValueOnce(show());
+
+      await service.assignShowPlaysForUser("user-2", "show-1", [
+        { logEntryId: "log-1", seasonNumber: 1, episodeNumber: 1 },
+      ]);
+
+      expect(prisma.mediaItem.create).not.toHaveBeenCalled();
+      expect(prisma.logEntry.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+        data: { mediaItemId: "ep-1", duration: 47 },
+      }));
+    });
+
+    it("rejects plays or episodes that don't belong to the show", async () => {
+      prisma.mediaItem.findFirst.mockResolvedValueOnce(show());
+      await expect(service.assignShowPlaysForUser("user-2", "show-1", [
+        { logEntryId: "someone-elses-log", episodeId: "ep-1" },
+      ])).rejects.toThrow(ForbiddenException);
+
+      prisma.mediaItem.findFirst.mockResolvedValueOnce(show());
+      await expect(service.assignShowPlaysForUser("user-2", "show-1", [
+        { logEntryId: "log-1", episodeId: "other-show-episode" },
+      ])).rejects.toThrow(ForbiddenException);
+
+      prisma.mediaItem.findFirst.mockResolvedValueOnce(show());
+      await expect(service.assignShowPlaysForUser("user-2", "show-1", [
+        { logEntryId: "log-1", seasonNumber: 1, episodeNumber: 0 },
+      ])).rejects.toThrow(BadRequestException);
+
+      prisma.mediaItem.findFirst.mockResolvedValueOnce(show({ type: MediaType.MOVIE }));
+      await expect(service.assignShowPlaysForUser("user-2", "show-1", [
+        { logEntryId: "log-1", episodeId: "ep-1" },
+      ])).rejects.toThrow(BadRequestException);
+
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
+
+    it("rolls back when a play was moved concurrently", async () => {
+      prisma.mediaItem.findFirst.mockResolvedValueOnce(show());
+      prisma.logEntry.updateMany.mockResolvedValueOnce({ count: 0 });
+
+      await expect(service.assignShowPlaysForUser("user-2", "show-1", [
+        { logEntryId: "log-1", episodeId: "ep-1" },
+      ])).rejects.toThrow(ConflictException);
+    });
   });
 });

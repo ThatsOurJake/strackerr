@@ -162,6 +162,10 @@ export const toMediaDetailViewModel = (item: MediaDetail) => {
     sessions,
     hasSessions: sessions.length > 0,
     episodesWatched: item.episodes.filter((episode) => episode.logEntries.length > 0).length,
+    unassignedPlayCount: item.type === MediaType.TV_SHOW ? item.logEntries.length : 0,
+    assignEpisodesUrl: item.type === MediaType.TV_SHOW && item.logEntries.length > 0
+      ? `/items/${item.id}/assign-episodes`
+      : null,
     rewatchCount: countTvRewatches(item.episodes),
     episodeDuration: formatDuration(episodeDuration + directDuration),
     seasons: [...seasons.entries()].map(([seasonNumber, episodes]) => ({
@@ -276,6 +280,7 @@ export const toItemEditViewModel = (
     itemUrl: `/items/${item.id}`,
     saveUrl: `/items/${item.id}/edit`,
     mergeUrl: `/items/${item.id}/merge`,
+    convertUrl: item.type === MediaType.MOVIE ? `/items/${item.id}/convert` : null,
     deleteUrl: `/items/${item.id}/delete`,
     cancelUrl: `/items/${item.id}`,
     itemId: item.id,
@@ -357,6 +362,57 @@ export const toItemMergeViewModel = (
     sourceEpisodeCount: source.episodes.length,
     targetEpisodeCount: target?.episodes.length ?? 0,
     fieldRows,
+    error: options.error,
+  };
+};
+
+export const toConvertToTvShowViewModel = (item: MediaDetail, error?: string) => ({
+  itemTitle: item.title,
+  playCount: item.logEntries.length,
+  hasProviderIdentity: (item.externalIds ?? []).length > 0,
+  convertUrl: `/items/${item.id}/convert`,
+  cancelUrl: `/items/${item.id}/edit`,
+  error,
+});
+
+export const toAssignEpisodesViewModel = (
+  item: MediaDetail,
+  options: {
+    error?: string;
+    selections?: Record<string, { target: string; season: string; episode: string }>;
+  } = {},
+) => {
+  const episodeOptions = item.episodes.map((episode) => ({
+    id: episode.id,
+    label: `S${episode.seasonNumber ?? 0}E${episode.episodeNumber ?? 0} · ${episode.title}${
+      episode.duration ? ` (${formatDuration(episode.duration)})` : ""}`,
+  }));
+  const plays = [...item.logEntries]
+    .sort((left, right) => left.loggedAt.getTime() - right.loggedAt.getTime())
+    .map((entry) => {
+      const selection = options.selections?.[entry.id];
+      const target = selection?.target ?? "";
+      return {
+        id: entry.id,
+        date: formatDate(entry.loggedAt),
+        dateTime: entry.loggedAt.toISOString(),
+        durationLabel: entry.duration === null ? "No duration" : formatDuration(entry.duration),
+        description: entry.description,
+        manualSelected: target === "manual",
+        seasonValue: selection?.season ?? "",
+        episodeValue: selection?.episode ?? "",
+        episodeOptions: episodeOptions.map((option) => ({ ...option, selected: option.id === target })),
+      };
+    });
+
+  return {
+    itemTitle: item.title,
+    plays,
+    hasPlays: plays.length > 0,
+    hasEpisodes: episodeOptions.length > 0,
+    isSkeleton: item.isSkeleton,
+    assignUrl: `/items/${item.id}/assign-episodes`,
+    cancelUrl: `/items/${item.id}`,
     error: options.error,
   };
 };
