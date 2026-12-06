@@ -79,6 +79,30 @@ describe("ApiV1ActivityController", () => {
     expect(result.data).not.toHaveProperty("episode");
   });
 
+  it("defaults an omitted duration to the media item's runtime", async () => {
+    mediaService.findById.mockResolvedValue({
+      id: "media-1",
+      title: "Arrival",
+      type: MediaType.MOVIE,
+      duration: 116,
+    });
+    mediaService.hasUserAccess.mockResolvedValue(true);
+    activityService.create.mockResolvedValue(
+      createActivityEntry("log-1", MediaType.MOVIE, {
+        mediaItemId: "media-1",
+        duration: 116,
+      }),
+    );
+
+    await controller.createMovie({ mediaItemId: "media-1" }, request);
+
+    expect(activityService.create).toHaveBeenCalledWith(
+      expect.objectContaining({ duration: 116 }),
+      "user-1",
+      LogSource.API,
+    );
+  });
+
   it("persists and returns the excludeFromStats flag", async () => {
     mediaService.findById.mockResolvedValue({
       id: "media-1",
@@ -191,7 +215,10 @@ describe("ApiV1ActivityController", () => {
       type: MediaType.TV_SHOW,
     });
     mediaService.hasUserAccess.mockResolvedValue(true);
-    activityService.findByUserAndMediaItemPaginated.mockResolvedValue({ data: [], total: 0 });
+    activityService.findByUserAndMediaItemPaginated.mockResolvedValue({
+      data: [],
+      total: 0,
+    });
 
     await expect(
       controller.findAll("show-1", undefined, undefined, "2", "25", request),
@@ -203,7 +230,9 @@ describe("ApiV1ActivityController", () => {
         limit: 25,
       },
     });
-    expect(activityService.findByUserAndMediaItemPaginated).toHaveBeenCalledWith(
+    expect(
+      activityService.findByUserAndMediaItemPaginated,
+    ).toHaveBeenCalledWith(
       "user-1",
       "show-1",
       true,

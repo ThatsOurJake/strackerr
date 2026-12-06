@@ -17,7 +17,7 @@ import {
   ApiSecurity,
   ApiTags,
 } from "@nestjs/swagger";
-import { LogSource, MediaType } from "@prisma/client";
+import { LogSource, type MediaItem, MediaType } from "@prisma/client";
 import type { Request } from "express";
 import {
   ActivityService,
@@ -91,9 +91,9 @@ export class ApiV1ActivityController {
     @Req() request: Request,
   ): Promise<CreatedMovieActivityResponseDto> {
     const userId = getApiRequestUserId(request);
-    await this.assertRouteMediaType(dto.mediaItemId, userId, [MediaType.MOVIE]);
+    const mediaItem = await this.assertRouteMediaType(dto.mediaItemId, userId, [MediaType.MOVIE]);
     const created = await this.createActivityEntry(
-      dto.mediaItemId,
+      mediaItem,
       dto,
       userId,
     );
@@ -157,7 +157,7 @@ export class ApiV1ActivityController {
         );
       }
 
-      const created = await this.createActivityEntry(target.id, dto, userId);
+      const created = await this.createActivityEntry(target, dto, userId);
       if (created.type !== MediaType.TV_EPISODE) {
         throw new BadRequestException(
           "Activity route does not support media type",
@@ -177,7 +177,7 @@ export class ApiV1ActivityController {
       userId,
     );
 
-    const created = await this.createActivityEntry(episode.id, dto, userId);
+    const created = await this.createActivityEntry(episode, dto, userId);
     if (created.type !== MediaType.TV_EPISODE) {
       throw new BadRequestException(
         "Activity route does not support media type",
@@ -221,9 +221,9 @@ export class ApiV1ActivityController {
     @Req() request: Request,
   ): Promise<CreatedGameActivityResponseDto> {
     const userId = getApiRequestUserId(request);
-    await this.assertRouteMediaType(dto.mediaItemId, userId, [MediaType.GAME]);
+    const mediaItem = await this.assertRouteMediaType(dto.mediaItemId, userId, [MediaType.GAME]);
     const created = await this.createActivityEntry(
-      dto.mediaItemId,
+      mediaItem,
       dto,
       userId,
       {
@@ -273,11 +273,11 @@ export class ApiV1ActivityController {
     @Req() request: Request,
   ): Promise<CreatedBoardGameActivityResponseDto> {
     const userId = getApiRequestUserId(request);
-    await this.assertRouteMediaType(dto.mediaItemId, userId, [
+    const mediaItem = await this.assertRouteMediaType(dto.mediaItemId, userId, [
       MediaType.BOARD_GAME,
     ]);
     const created = await this.createActivityEntry(
-      dto.mediaItemId,
+      mediaItem,
       dto,
       userId,
       {
@@ -328,11 +328,11 @@ export class ApiV1ActivityController {
     @Req() request: Request,
   ): Promise<CreatedMusicActivityResponseDto> {
     const userId = getApiRequestUserId(request);
-    await this.assertRouteMediaType(dto.mediaItemId, userId, [
+    const mediaItem = await this.assertRouteMediaType(dto.mediaItemId, userId, [
       MediaType.MUSIC_TRACK,
     ]);
     const created = await this.createActivityEntry(
-      dto.mediaItemId,
+      mediaItem,
       dto,
       userId,
     );
@@ -464,16 +464,17 @@ export class ApiV1ActivityController {
   }
 
   private async createActivityEntry(
-    mediaItemId: string,
+    mediaItem: Pick<MediaItem, "id" | "duration">,
     dto: Pick<CreateMovieActivityDto, "loggedAt" | "duration" | "excludeFromStats">,
     userId: string,
     extras?: Pick<CreateActivityData, "platform" | "playerCount" | "won">,
   ): Promise<CreatedActivityResponseDto> {
     const entry = await this.activityService.create(
       {
-        mediaItemId,
+        mediaItemId: mediaItem.id,
         loggedAt: dto.loggedAt ? new Date(dto.loggedAt) : new Date(),
-        duration: dto.duration,
+        // Matches the web form: an omitted duration defaults to the item's runtime.
+        duration: dto.duration ?? mediaItem.duration ?? undefined,
         excludeFromStats: dto.excludeFromStats,
         platform: extras?.platform,
         playerCount: extras?.playerCount,
