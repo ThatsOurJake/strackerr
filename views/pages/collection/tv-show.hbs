@@ -23,8 +23,6 @@
       <div class="text-xs text-text-secondary">Rewatched times</div>
     </div>
   </section>
-  <p class="mt-3 text-xs text-text-secondary">A whole-show rewatch needs at least 75% of episodes in every season.
-    The first viewing and specials are excluded. Based on cached episodes and logged watches.</p>
   <section class="py-8">
     <h2 class="font-heading text-xl font-bold">Episodes</h2>
     {{#if seasons.length}}<div class="mt-4 divide-y divide-border-subtle border-y border-border-subtle">{{#each
@@ -32,8 +30,15 @@
       <details class="group/season" {{#if @first}}open{{/if}}>
         <summary
           class="flex min-h-11 cursor-pointer list-none items-center justify-between rounded py-4 font-heading font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-text-primary">
-          <span>Season {{seasonNumber}}</span><i data-lucide="chevron-down" aria-hidden="true"
-            class="h-4 w-4 group-open/season:rotate-180"></i>
+          <span>Season {{seasonNumber}}</span>
+          <span class="flex flex-row gap-x-4 items-center">
+            {{#if episodesWatched}}
+            <span
+              class="rounded-full border border-border-subtle bg-bg-elevated px-2 py-0.5 font-heading text-[11px] font-semibold uppercase tracking-wide text-text-secondary">Watched:
+              {{episodesWatched}}</span>
+            {{/if}}
+            <i data-lucide="chevron-down" aria-hidden="true" class="h-4 w-4 group-open/season:rotate-180"></i>
+          </span>
         </summary>
         <div class="pb-4">
           {{#each episodes}}
@@ -99,5 +104,8 @@
         </div>
       </details>{{/each}}
     </div>{{else}}<p class="mt-4 text-sm text-text-secondary">No cached episodes are available yet.</p>{{/if}}
+  </section>
+  <section>
+    <p class="mt-3 text-xs text-text-secondary">A whole-show rewatch needs at least 75% of episodes in every season.</p>
   </section>
 </div>

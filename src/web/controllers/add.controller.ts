@@ -14,6 +14,7 @@ import { ActivityService } from "../../modules/activity/activity.service";
 import type { AuthenticatedUser } from "../../modules/auth/authenticated-user.interface";
 import { CurrentUser } from "../../modules/auth/decorators/current-user.decorator";
 import { JwtAuthGuard } from "../../modules/auth/guards/jwt-auth.guard";
+import { EpisodeSyncService } from "../../modules/media/episode-sync.service";
 import { MediaService } from "../../modules/media/media.service";
 import { MetadataService } from "../../modules/metadata/metadata.service";
 import type { MetadataProviderName } from "../../modules/metadata/metadata-provider.interface";
@@ -37,6 +38,7 @@ export class AddController {
     private readonly metadataService: MetadataService,
     private readonly mediaService: MediaService,
     private readonly activityService: ActivityService,
+    private readonly episodeSyncService: EpisodeSyncService,
   ) { }
 
   @Get()
@@ -175,12 +177,15 @@ export class AddController {
           anime: providerName === "anilist",
         },
       );
+
       const metadata = await resolved.provider.getById(
         body.externalId,
         resolved.apiKey,
       );
+
       const catalogType =
         type === MediaType.TV_EPISODE ? MediaType.TV_SHOW : type;
+
       const mediaItem = await this.mediaService.findOrCreateIdentified({
         type: catalogType,
         title: metadata.title,
@@ -191,6 +196,17 @@ export class AddController {
         provider: providerName,
         externalId: body.externalId,
       }, user.userId);
+
+      if (mediaItem.type === MediaType.TV_SHOW) {
+        await this.episodeSyncService.syncShow(
+          mediaItem.id,
+          providerName,
+          body.externalId,
+          resolved.apiKey,
+          user.userId,
+        );
+      }
+
       return response.render("partials/add-entry-form", {
         layout: false,
         ...buildEntryFormModel(type, {

@@ -24,6 +24,14 @@ Users can browse their logged media collection and inspect a single media item's
 - FEA-004 provides the shared layout and search patterns.
 - FEA-009 enriches TV show detail pages after provider identification.
 
+## Implementation
+[CollectionService](../../src/modules/collection/collection.service.ts) is the
+public entry point. The collection module separates
+[queries](../../src/modules/collection/collection.queries.ts),
+[item edits and removal](../../src/modules/collection/collection-item.operations.ts),
+[merges](../../src/modules/collection/collection-merge.operations.ts), and
+[TV corrections](../../src/modules/collection/collection-tv.operations.ts).
+
 ## Tickets
 | Ticket | Purpose |
 |---|---|

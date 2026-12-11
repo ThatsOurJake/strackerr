@@ -117,6 +117,43 @@ const genreLinks = (item: MediaDetail) =>
 const itemGenres = (item: MediaDetail, userMainGenre: string | null = item.mainGenre): ResolvedItemGenres =>
   resolveItemGenres(genreLinks(item), seriesKeyForType(item.type), userMainGenre);
 
+const mapSeasons = (seasons: Map<number, Array<MediaDetail["episodes"][number]>>) => {
+  const seasonsArray = Array.from(seasons.entries());
+
+  return seasonsArray.map(([seasonNumber, episodes]) => {
+    const mappedEpisodes = episodes.map((episode) => {
+      const totalMinutes = episode.logEntries.reduce(
+        (total: number, entry) => total + (entry.duration ?? 0),
+        0,
+      );
+      const watches = [...episode.logEntries]
+        .sort((left, right) => right.loggedAt.getTime() - left.loggedAt.getTime())
+        .map((entry) => ({
+          id: entry.id,
+          date: formatDate(entry.loggedAt),
+          dateTime: entry.loggedAt.toISOString(),
+          durationLabel: entry.duration === null ? null : formatDuration(entry.duration),
+        }));
+      return {
+        ...episode,
+        watchCount: episode.logEntries.length,
+        watchCountLabel: `${watches.length} ${watches.length === 1 ? "watch" : "watches"}`,
+        watched: episode.logEntries.length > 0,
+        latestWatch: watches[0] ?? null,
+        recentWatches: watches.slice(0, 3),
+        olderWatches: watches.slice(3),
+        totalDuration: formatDuration(totalMinutes),
+      };
+    });
+
+    return {
+      seasonNumber,
+      episodes: mappedEpisodes,
+      episodesWatched: mappedEpisodes.filter(x => x.watched).length,
+    }
+  });
+};
+
 export const toMediaDetailViewModel = (item: MediaDetail) => {
   const details = mediaTypeDetails(item.type);
   const directDuration = item.logEntries.reduce((total, entry) => total + (entry.duration ?? 0), 0);
@@ -130,10 +167,12 @@ export const toMediaDetailViewModel = (item: MediaDetail) => {
     (entry) => Boolean(entry.description?.trim()),
   )?.description ?? null;
   const seasons = new Map<number, Array<MediaDetail["episodes"][number]>>();
+
   for (const episode of item.episodes) {
     const seasonNumber = episode.seasonNumber ?? 0;
     seasons.set(seasonNumber, [...(seasons.get(seasonNumber) ?? []), episode]);
   }
+
   const episodeDuration = item.episodes.reduce(
     (total, episode) => total + episode.logEntries.reduce(
       (episodeTotal, entry) => episodeTotal + (entry.duration ?? 0),
@@ -168,33 +207,7 @@ export const toMediaDetailViewModel = (item: MediaDetail) => {
       : null,
     rewatchCount: countTvRewatches(item.episodes),
     episodeDuration: formatDuration(episodeDuration + directDuration),
-    seasons: [...seasons.entries()].map(([seasonNumber, episodes]) => ({
-      seasonNumber,
-      episodes: episodes.map((episode) => {
-        const totalMinutes = episode.logEntries.reduce(
-          (total, entry) => total + (entry.duration ?? 0),
-          0,
-        );
-        const watches = [...episode.logEntries]
-          .sort((left, right) => right.loggedAt.getTime() - left.loggedAt.getTime())
-          .map((entry) => ({
-            id: entry.id,
-            date: formatDate(entry.loggedAt),
-            dateTime: entry.loggedAt.toISOString(),
-            durationLabel: entry.duration === null ? null : formatDuration(entry.duration),
-          }));
-        return {
-          ...episode,
-          watchCount: episode.logEntries.length,
-          watchCountLabel: `${watches.length} ${watches.length === 1 ? "watch" : "watches"}`,
-          watched: episode.logEntries.length > 0,
-          latestWatch: watches[0] ?? null,
-          recentWatches: watches.slice(0, 3),
-          olderWatches: watches.slice(3),
-          totalDuration: formatDuration(totalMinutes),
-        };
-      }),
-    })),
+    seasons: mapSeasons(seasons),
   };
 };
 
@@ -384,8 +397,7 @@ export const toAssignEpisodesViewModel = (
 ) => {
   const episodeOptions = item.episodes.map((episode) => ({
     id: episode.id,
-    label: `S${episode.seasonNumber ?? 0}E${episode.episodeNumber ?? 0} · ${episode.title}${
-      episode.duration ? ` (${formatDuration(episode.duration)})` : ""}`,
+    label: `S${episode.seasonNumber ?? 0}E${episode.episodeNumber ?? 0} · ${episode.title}${episode.duration ? ` (${formatDuration(episode.duration)})` : ""}`,
   }));
   const plays = [...item.logEntries]
     .sort((left, right) => left.loggedAt.getTime() - right.loggedAt.getTime())

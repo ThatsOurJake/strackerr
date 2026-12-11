@@ -8,6 +8,6 @@ import { PendingIdentificationService } from "./pending-identification.service";
 @Module({
   imports: [MetadataModule],
   providers: [MediaService, EpisodeSyncService, IdentificationService, PendingIdentificationService],
-  exports: [MediaService, IdentificationService, PendingIdentificationService],
+  exports: [MediaService, EpisodeSyncService, IdentificationService, PendingIdentificationService],
 })
 export class MediaModule {}

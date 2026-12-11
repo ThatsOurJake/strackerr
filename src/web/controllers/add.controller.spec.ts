@@ -2,6 +2,7 @@ import { LogSource, MediaType } from "@prisma/client";
 import type { Response } from "express";
 import type { ActivityService } from "../../modules/activity/activity.service";
 import type { AuthenticatedUser } from "../../modules/auth/authenticated-user.interface";
+import type { EpisodeSyncService } from "../../modules/media/episode-sync.service";
 import type { MediaService } from "../../modules/media/media.service";
 import type { MetadataService } from "../../modules/metadata/metadata.service";
 import { AddController } from "./add.controller";
@@ -17,7 +18,10 @@ describe("AddController", () => {
     searchTvShowCandidatesForUser: jest.Mock;
     findOrCreateSkeleton: jest.Mock;
     findOrCreateEpisodeSkeleton: jest.Mock;
+    findOrCreateIdentified: jest.Mock;
   };
+  let getProviderForUser: jest.Mock;
+  let syncShow: jest.Mock;
   let createLog: jest.Mock;
   let controller: AddController;
   let response: { redirect: jest.Mock; render: jest.Mock; status: jest.Mock };
@@ -29,18 +33,85 @@ describe("AddController", () => {
       searchTvShowCandidatesForUser: jest.fn(),
       findOrCreateSkeleton: jest.fn(),
       findOrCreateEpisodeSkeleton: jest.fn(),
+      findOrCreateIdentified: jest.fn(),
     };
+    getProviderForUser = jest.fn().mockResolvedValue({
+      provider: {
+        getById: jest.fn().mockResolvedValue({
+          title: "Severance",
+          type: MediaType.TV_SHOW,
+        }),
+      },
+      apiKey: "tmdb-key",
+    });
+    syncShow = jest.fn().mockResolvedValue(undefined);
     createLog = jest.fn();
     controller = new AddController(
-      {} as MetadataService,
+      { getProviderForUser } as unknown as MetadataService,
       mediaService as unknown as MediaService,
       { create: createLog } as unknown as ActivityService,
+      { syncShow } as unknown as EpisodeSyncService,
     );
     response = {
       redirect: jest.fn(),
       render: jest.fn(),
       status: jest.fn().mockReturnThis(),
     };
+  });
+
+  it("syncs a selected TV show before rendering, including when selected again", async () => {
+    mediaService.findOrCreateIdentified.mockResolvedValue({
+      id: "show-1",
+      title: "Severance",
+      type: MediaType.TV_SHOW,
+    });
+    syncShow.mockImplementation(async () => {
+      await Promise.resolve();
+      expect(response.render).not.toHaveBeenCalled();
+    });
+
+    for (let selection = 0; selection < 2; selection += 1) {
+      response.render.mockClear();
+      await controller.confirm(
+        { type: MediaType.TV_EPISODE, provider: "tmdb", externalId: "tv:95396" },
+        user,
+        response as unknown as Response,
+      );
+
+      expect(syncShow).toHaveBeenLastCalledWith(
+        "show-1",
+        "tmdb",
+        "tv:95396",
+        "tmdb-key",
+        "user-1",
+      );
+      expect(response.render).toHaveBeenCalledWith(
+        "partials/add-entry-form",
+        expect.objectContaining({ mediaItemId: "show-1", isTvEpisode: true }),
+      );
+    }
+
+    expect(syncShow).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not sync episodes when selecting a movie", async () => {
+    mediaService.findOrCreateIdentified.mockResolvedValue({
+      id: "movie-1",
+      title: "Movie",
+      type: MediaType.MOVIE,
+    });
+
+    await controller.confirm(
+      { type: MediaType.MOVIE, provider: "tmdb", externalId: "movie:1" },
+      user,
+      response as unknown as Response,
+    );
+
+    expect(syncShow).not.toHaveBeenCalled();
+    expect(response.render).toHaveBeenCalledWith(
+      "partials/add-entry-form",
+      expect.objectContaining({ mediaItemId: "movie-1", isMovie: true }),
+    );
   });
 
   it("creates an episode child under a selected show and logs it", async () => {

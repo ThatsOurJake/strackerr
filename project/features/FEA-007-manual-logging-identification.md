@@ -7,6 +7,7 @@ Users can manually add activity and later identify unmatched skeleton media with
 - Multi-step manual log entry form.
 - Type-specific log entry fields.
 - Live metadata provider search where available.
+- Selecting a TV show from provider results synchronizes its season episodes before showing the log entry form, including when reusing an existing show.
 - Manual fallback for unknown items.
 - Skeleton-to-identified flow with alias preservation.
 
