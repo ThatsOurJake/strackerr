@@ -20,14 +20,6 @@ interface IndexedMediaItem {
   title: string;
   type: MediaType;
   aliases: { alias: string }[];
-  parentId: string | null;
-  seasonNumber: number | null;
-  episodeNumber: number | null;
-  parent: {
-    id: string;
-    title: string;
-    type: MediaType;
-  } | null;
 }
 
 interface CachedIndex {
@@ -52,12 +44,14 @@ export class SearchService {
 
   async getIndex(userId: string): Promise<Fuse<IndexedMediaItem>> {
     const cached = this.indexes.get(userId);
+
     if (cached && Date.now() - cached.builtAt.getTime() < this.cacheTtlMs) {
       return cached.index;
     }
 
     const mediaItems = await this.prisma.mediaItem.findMany({
       where: {
+        type: { not: MediaType.TV_EPISODE },
         OR: [
           { createdByUserId: userId },
           { logEntries: { some: { userId } } },
@@ -72,21 +66,11 @@ export class SearchService {
         title: true,
         type: true,
         aliases: { select: { alias: true } },
-        parentId: true,
-        seasonNumber: true,
-        episodeNumber: true,
-        parent: {
-          select: {
-            id: true,
-            title: true,
-            type: true,
-          },
-        },
       },
     });
 
     const index = new Fuse<IndexedMediaItem>(mediaItems, {
-      keys: ["title", "aliases.alias", "parent.title"],
+      keys: ["title", "aliases.alias"],
       threshold: 0.4,
       ignoreLocation: true,
     });
@@ -105,7 +89,6 @@ export class SearchService {
     const exactAndPrefix: SearchResult[] = [];
     const fuzzy: SearchResult[] = [];
     const seen = new Set<string>();
-    const seenEpisodeParentShows = new Set<string>();
 
     const pushResult = (
       bucket: SearchResult[],
@@ -124,27 +107,18 @@ export class SearchService {
         item.title,
         ...item.aliases.map((alias) => alias.alias),
       ].map((value) => value.toLowerCase());
+      if (
+        normalisedQuery.length <= 3 &&
+        !matches.some((value) => value.includes(normalisedQuery))
+      ) {
+        continue;
+      }
+
       const isExactOrPrefix = matches.some(
         (value) =>
           value === normalisedQuery || value.startsWith(normalisedQuery),
       );
       const target = isExactOrPrefix ? exactAndPrefix : fuzzy;
-
-      if (item.type === MediaType.TV_EPISODE && item.parent) {
-        pushResult(target, `item:${item.id}`, this.mapEpisodeResult(item));
-
-        if (!seenEpisodeParentShows.has(item.parent.id)) {
-          seenEpisodeParentShows.add(item.parent.id);
-          pushResult(target, `item:${item.parent.id}`, {
-            id: item.parent.id,
-            title: item.parent.title,
-            type: MediaType.TV_SHOW,
-            subtitle: "From your collection",
-            ...this.typeDetails[MediaType.TV_SHOW],
-          });
-        }
-        continue;
-      }
 
       pushResult(target, `item:${item.id}`, {
         id: item.id,
@@ -155,22 +129,6 @@ export class SearchService {
     }
 
     return [...exactAndPrefix, ...fuzzy].slice(0, 50);
-  }
-
-  private mapEpisodeResult(item: IndexedMediaItem): SearchResult {
-    const details = this.typeDetails[MediaType.TV_EPISODE];
-    const season = String(item.seasonNumber ?? 0).padStart(2, "0");
-    const episode = String(item.episodeNumber ?? 0).padStart(2, "0");
-    const parentTitle = item.parent?.title ?? "TV show";
-    return {
-      id: item.id,
-      title: parentTitle,
-      type: MediaType.TV_EPISODE,
-      path: details.path,
-      label: details.label,
-      group: details.group,
-      subtitle: `S${season}E${episode} - ${item.title}`,
-    };
   }
 
   @OnEvent(Events.MEDIA_ITEM_CHANGED)

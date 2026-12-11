@@ -179,7 +179,7 @@ describe("collection view models", () => {
     expect(html).toContain('aria-label="Watch history for season 1, episode 1: Pilot. 4 watches. Last watched 4 Dec 2026."');
     expect(html).toContain('<time datetime="2026-12-04T12:00:00.000Z">4 Dec 2026</time>');
     expect(html).toContain("Older watches (1)");
-    expect(html).toContain("No duration");
+    expect(html).toMatch(/No\s+duration/);
     expect(html.match(/class="group\/episode /g)).toHaveLength(1);
     expect(html).toContain("0 watches");
     expect(html).not.toContain("Hidden watch note");
